@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '@shared/confirm';
 import { Bytes, time } from '@shared/format';
 import { Html, escape, html } from '@shared/html';
 import { n, t } from '@shared/i18n';
@@ -43,8 +44,6 @@ abstract class ItemPage extends View {
 /** A member's page, /members/<name>: everything about it, in cards. */
 export class MemberPage extends ItemPage {
   private signins: Signin[] | null = null;
-  /** "Sign out everywhere" waits for its confirmation. */
-  private confirmSignout = false;
 
   constructor(app: AdminApp, private readonly name: string) {
     super(app);
@@ -79,20 +78,20 @@ export class MemberPage extends ItemPage {
         const m = this.member();
         if (r && m) this.app.layer.open(new GiveScreen(this.app, m, undefined, r.token), 'center');
       },
-      'ask-signout-all': () => {
-        this.confirmSignout = true;
-        this.render();
-      },
-      'no-signout-all': () => {
-        this.confirmSignout = false;
-        this.render();
-      },
-      'signout-all': async () => {
-        this.confirmSignout = false;
-        await this.app.attempt(() => this.store.api.delete(`${path()}/signins`), t('Signed out everywhere.'));
-        await this.app.refresh();
-        this.signins = null;
-        this.render();
+      'signout-all': () => {
+        const m = this.member();
+        if (!m) return;
+        ConfirmDialog.open(this.app.layer2, {
+          title: t('Disconnect all devices?'),
+          body: t('{name} is signed out everywhere, and needs a new sign-in link to come back.', { name: m.display_name || m.name }),
+          action: t('Disconnect all devices'),
+          run: async () => {
+            await this.app.attempt(() => this.store.api.delete(`${path()}/signins`), t('All devices disconnected.'));
+            await this.app.refresh();
+            this.signins = null;
+            this.render();
+          },
+        });
       },
       'signout-one': async (el) => {
         await this.app.attempt(() => this.store.api.delete(`${path()}/signins/${el.dataset['i']}`), t('Signed out.'));
@@ -171,13 +170,10 @@ export class MemberPage extends ItemPage {
   private accessCard(m: Member): Html {
     if (m.kind === 'person') {
       if (!m.joined) return Html.empty;
-      // Signing out everywhere asks first: the person then needs a new link.
       const all = !(this.signins?.length ?? m.signins) ? ''
-        : this.confirmSignout
-          ? html`<span class="text-sm">${t('Sign {name} out everywhere?', { name: m.display_name || m.name })}</span><button class="${ui.btn('danger', 'sm')}" data-act="signout-all">${t('Sign out everywhere')}</button><button class="${ui.btn('tonal', 'sm')}" data-act="no-signout-all">${t('Cancel')}</button>`
-          : html`<button class="${ui.btn('danger-text', 'sm')}" data-act="ask-signout-all" title="${t('A lost phone, or someone leaving: they need a new sign-in link after')}">${t('Sign out everywhere')}</button>`;
+        : html`<button class="${ui.btn('danger-text', 'sm')}" data-act="signout-all">${t('Disconnect all devices')}</button>`;
       return this.card(t('Sign-ins'), html`<div class="signins">${this.signinRows()}</div>`,
-        html`${all}${this.confirmSignout ? '' : html`<button class="${ui.btn('tonal', 'sm')}" data-act="relink" title="${t('Signs in the device that opens it')}">${t('New sign-in link')}</button>`}`);
+        html`${all}<button class="${ui.btn('tonal', 'sm')}" data-act="relink" title="${t('Signs in the device that opens it')}">${t('New sign-in link')}</button>`);
     }
     // Until the machine has used its link, the link's own card above has
     // the button that makes another; here it would be the same button twice.

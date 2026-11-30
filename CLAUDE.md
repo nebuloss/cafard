@@ -72,7 +72,9 @@ The UI references are two clickable mockups: the chat app,
     members) and no settings but your own profile. A feature that needs a
     fourth word, or more than three taps on a phone, goes to desktop or to
     admin, or is cut. A signed-in browser is a *sign-in*, never a *device*:
-    that word is the send-only identity.
+    that word is the send-only identity. One exception, the owner's
+    choice: the buttons that sign a person out everywhere say "Disconnect
+    all devices", the words people use for it.
 
 ## Where code goes
 

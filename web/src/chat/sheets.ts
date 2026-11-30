@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '@shared/confirm';
 import { Refused } from '@shared/api';
 import { Component } from '@shared/component';
 import { Bytes, time } from '@shared/format';
@@ -528,10 +529,16 @@ export class ProfileSheet extends Component {
         await this.app.attempt(() => this.app.store.api.delete(`/me/signins/${el.dataset['v']}`), t('Signed out.'));
         await this.loadSignins();
       },
-      'sign-out-others': async () => {
-        await this.app.attempt(() => this.app.store.api.delete('/me/signins'), t('Signed out of the others.'));
-        await this.loadSignins();
-      },
+      'sign-out-others': () =>
+        ConfirmDialog.open(this.app.layer2, {
+          title: t('Disconnect all other devices?'),
+          body: t('Every browser and phone signed in as you, but this one, is signed out.'),
+          action: t('Disconnect'),
+          run: async () => {
+            await this.app.attempt(() => this.app.store.api.delete('/me/signins'), t('Other devices disconnected.'));
+            await this.loadSignins();
+          },
+        }),
       'sign-out': async () => {
         await this.app.attempt(() => this.app.store.signOut());
         this.app.showSignIn(t('You are signed out.'));
@@ -557,7 +564,7 @@ export class ProfileSheet extends Component {
       <div class="${look.sheetScroll}">
         <div class="${look.sec}">${t('Sign in another phone')}</div>${phone}
         <div class="${look.sec}">${t('Signed in')}</div>${signins}
-        ${(this.signins?.filter((s) => !s.current).length ?? 0) > 1 ? html`<div class="${look.pad}"><button class="${ui.btn('tonal')}" data-act="sign-out-others">${t('Sign out of the others')}</button></div>` : ''}
+        ${(this.signins?.filter((s) => !s.current).length ?? 0) > 1 ? html`<div class="${look.pad}"><button class="${ui.btn('tonal')}" data-act="sign-out-others">${t('Disconnect all other devices')}</button></div>` : ''}
         <div class="flex items-center gap-3 px-4 pt-3 pb-1"><span class="flex-1 font-semibold">${t('Language')}</span><div class="${ui.seg}" role="group" aria-label="${t('Language')}">${LANGS.map((l) => html`<button type="button" class="${ui.segBtn}" lang="${l.id}" aria-pressed="${String(l.id === i18n.lang)}" data-act="lang" data-v="${l.id}">${l.name}</button>`)}</div></div>
         <div class="${look.pad}"><button class="${ui.btn('tonal')}" data-act="sign-out">${t('Sign out of this browser')}</button></div>
       </div>`;
