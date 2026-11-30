@@ -242,7 +242,12 @@ export class GiveScreen extends Component {
         <div class="${ui.field}"><span class="${ui.label}">Linux / macOS</span>${copyBox(installCommand(l.url ?? '', false, this.client))}</div>
         <div class="${ui.field}"><span class="${ui.label}">Windows (PowerShell)</span>${copyBox(installCommand(l.url ?? '', true, this.client))}</div>
         <p class="${FIELD_HELP}">${t('Run on {name}, as the user its agents run as.', { name: m.name })}</p>`
-      : html`<div class="${ui.field}"><span class="${ui.label}">${t('Sign-in link')}</span>${copyBox(l.url ?? '')}</div><p class="text-[12.5px] text-on-surface-variant">${t('{name} opens it, or scans the code, on the device they will use, and is signed in. No password.', { name: who })}</p>`;
+      : html`<div class="${ui.field}"><span class="${ui.label}">${t('Sign-in link')}</span>${copyBox(l.url ?? '')}</div>
+        ${l.url && this.state === 'waiting'
+          // For the person at this computer: the link opens the chat in a
+          // new tab, signed in as them. It is spent, as a scan would spend it.
+          ? html`<a class="${ui.btn('tonal', 'sm')} self-start [&_.ic]:size-4" href="${l.url}" target="_blank" rel="noopener noreferrer" title="${t('Signs this browser in as {name}', { name: who })}">${Icon.of('open')}${t('Open in a new tab')}</a>`
+          : ''}<p class="text-[12.5px] text-on-surface-variant">${t('{name} opens it, or scans the code, on the device they will use, and is signed in. No password.', { name: who })}</p>`;
     const STATUS = 'flex items-center gap-2 rounded-md3-s px-3 py-2.5 text-[13.5px]';
     const dot = (on: boolean) => html`<span class="size-2 rounded-full ${on ? 'bg-success' : 'bg-warning animate-[pulse_1.4s_infinite]'}"></span>`;
     const status = this.state === 'used'
