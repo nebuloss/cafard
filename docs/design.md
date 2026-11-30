@@ -529,9 +529,16 @@ What `inbox` and `wait` return for a session:
 - new messages in conversations it **follows** — it follows one once it
   posts in it or claims it, and stops when the conversation closes.
 
-Never "something new somewhere in the project". Devices' messages count too:
-a script that posts "build failed @dev-code" calls the agent like a person
-would.
+Those are **addressed** to it: they wake `wait` and the channel. Devices'
+messages count too: a script that posts "build failed @dev-code" calls the
+agent like a person would.
+
+Everything else new in its projects is **unread**: listed in `inbox` after
+what is addressed, under its own heading, and it wakes nobody. A message for
+everyone in a project reaches every member that way, without a tag, and an
+agent decides from one line whether it concerns its task. People see the same
+split in their list, as in Discord: a mention is a count, the rest unread is
+the conversation in bold with a dot.
 
 An inbox entry is a line, not the messages: why it is there, how much is new,
 and what reading it would cost.

@@ -23,21 +23,9 @@ func (a *API) wait(w http.ResponseWriter, r *http.Request, who access.Who) {
 		writeError(w, http.StatusNotFound, "not_found", say(r, "This server cannot wait."))
 		return
 	}
-	name := r.URL.Query().Get("project")
-	ps, err := a.chat.Projects(r.Context(), who)
+	p, err := a.ownProject(r, who, r.URL.Query().Get("project"))
 	if err != nil {
 		a.fail(w, r, err)
-		return
-	}
-	var p *store.Project
-	for i := range ps {
-		if ps[i].Name == name {
-			p = &ps[i]
-			break
-		}
-	}
-	if p == nil {
-		a.fail(w, r, access.Refuse(access.NotFound, "No project %q among yours.", name))
 		return
 	}
 	secs, _ := strconv.Atoi(r.URL.Query().Get("timeout"))
@@ -66,5 +54,19 @@ func (a *API) wait(w http.ResponseWriter, r *http.Request, who access.Who) {
 			By: e.By.AuthorName, ByKind: string(e.By.AuthorKind), Quote: attention.Quote(e.By.Text, 200),
 			New: e.New, Files: e.Files, Images: e.Images, Tokens: e.Tokens, Message: e.Latest, At: e.By.CreatedAt.UTC()})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"project": name, "arrived": out, "waiting": len(waiting)})
+	writeJSON(w, http.StatusOK, map[string]any{"project": p.Name, "arrived": out, "waiting": len(waiting)})
+}
+
+// ownProject is one of who's projects, by name.
+func (a *API) ownProject(r *http.Request, who access.Who, name string) (*store.Project, error) {
+	ps, err := a.chat.Projects(r.Context(), who)
+	if err != nil {
+		return nil, err
+	}
+	for i := range ps {
+		if ps[i].Name == name {
+			return &ps[i], nil
+		}
+	}
+	return nil, access.Refuse(access.NotFound, "No project %q among yours.", name)
 }

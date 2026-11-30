@@ -90,7 +90,11 @@ export class ConversationList extends Component {
     const preview = !last ? t('No message yet')
       : last.author === this.app.store.me?.name ? t('You: {text}', { text: body })
       : t('{author}: {text}', { author: last.author, text: body });
-    const tag = c.unread ? html`<span class="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1.5 text-[11.5px] font-bold text-on-primary">${c.unread}</span>`
+    // As in Discord: a mention is a count, the rest unread is the title in
+    // bold and a dot.
+    const unread = !!c.unread && !selected;
+    const tag = c.mentions && !selected ? html`<span class="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1.5 text-[11.5px] font-bold text-on-primary" title="${n(c.mentions, '{n} mention', '{n} mentions')}">@${c.mentions}</span>`
+      : unread ? html`<span class="size-2.5 shrink-0 rounded-full bg-primary" title="${t('Unread')}"></span>`
       : c.live ? html`<span class="${look.live}">${t('live')}</span>`
       : c.closed ? html`<span class="${ui.pill.muted} shrink-0">${t('closed')}</span>` : Html.empty;
     // The open conversation is in the primary container, its time and
@@ -98,7 +102,7 @@ export class ConversationList extends Component {
     const row = selected ? 'bg-primary-container text-on-primary-container' : 'hover:bg-surface-container';
     const dim = selected ? 'opacity-80' : 'text-on-surface-variant';
     return html`<button class="flex w-full items-center gap-3 px-4 py-[9px] text-left ${row}" data-act="open" data-v="${c.address}" aria-current="${String(selected)}">${Avatar.project(project)}
-      <span class="min-w-0 flex-1"><span class="flex items-baseline gap-2"><span class="min-w-0 flex-1 truncate ${c.closed ? 'font-medium opacity-70' : 'font-semibold'}">${c.title}</span><span class="shrink-0 text-xs tabular-nums ${dim}">${listTime(c.last_at)}</span></span>
-      <span class="mt-0.5 flex items-center gap-1.5"><span class="min-w-0 flex-1 truncate text-[13px] ${dim}">${preview}</span>${tag}</span></span></button>`;
+      <span class="min-w-0 flex-1"><span class="flex items-baseline gap-2"><span class="min-w-0 flex-1 truncate ${c.closed ? 'font-medium opacity-70' : unread ? 'font-bold' : 'font-medium'}">${c.title}</span><span class="shrink-0 text-xs tabular-nums ${dim}">${listTime(c.last_at)}</span></span>
+      <span class="mt-0.5 flex items-center gap-1.5"><span class="min-w-0 flex-1 truncate text-[13px] ${unread ? 'font-medium text-on-surface' : dim}">${preview}</span>${tag}</span></span></button>`;
   }
 }

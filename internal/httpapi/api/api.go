@@ -271,12 +271,15 @@ func message(m store.Message) messageJSON {
 }
 
 type conversationJSON struct {
-	ID       int64      `json:"id"`
-	Address  string     `json:"address"`
-	Name     string     `json:"name"`
-	Title    string     `json:"title"`
-	Messages int        `json:"messages"`
-	Unread   int        `json:"unread,omitempty"`
+	ID       int64  `json:"id"`
+	Address  string `json:"address"`
+	Name     string `json:"name"`
+	Title    string `json:"title"`
+	Messages int    `json:"messages"`
+	Unread   int    `json:"unread,omitempty"`
+	// Mentions is how many of the unread messages @mention the reader
+	// (attention.Mentions): the badge, where the rest is only bold.
+	Mentions int        `json:"mentions,omitempty"`
 	LastAt   *time.Time `json:"last_at,omitempty"`
 	Closed   bool       `json:"closed,omitempty"`
 	// Last is the latest message in short, for the list: who, the start of
@@ -405,10 +408,22 @@ func (a *API) conversations(w http.ResponseWriter, r *http.Request, who access.W
 		a.fail(w, r, err)
 		return
 	}
+	var mentions map[int64]int
+	if a.att != nil {
+		p, err := a.ownProject(r, who, project)
+		if err == nil {
+			mentions, err = a.att.Mentions(r.Context(), who, *p)
+		}
+		if err != nil {
+			a.fail(w, r, err)
+			return
+		}
+	}
 	out := []conversationJSON{}
 	for _, c := range cs {
 		j := conversation(project, c)
 		j.Unread = unread[c.ID]
+		j.Mentions = mentions[c.ID]
 		out = append(out, j)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"conversations": out})

@@ -223,7 +223,8 @@ func TestReadAPhotoAndALogFromTheInbox(t *testing.T) {
 
 	c := r.connect(t, r.agent)
 	text, _, _ := c.call("select_project", map[string]any{"project": "be98", "task": "wifi"})
-	if !strings.Contains(text, "wifi-drops") || !strings.Contains(text, "mentioned by guillaume") || strings.Contains(text, "chatter") {
+	if !strings.Contains(text, "wifi-drops") || !strings.Contains(text, "mentioned by guillaume") ||
+		strings.Index(text, "chatter") < strings.Index(text, "Unread, not addressed to you") {
 		t.Errorf("waiting: %q", text)
 	}
 	text, _, _ = c.call("read_conversation", map[string]any{"conversation": "wifi-drops"})
@@ -236,7 +237,7 @@ func TestReadAPhotoAndALogFromTheInbox(t *testing.T) {
 	if !strings.Contains(text, fmt.Sprintf("read_file(file: %d)", sent.Message.Files[0].ID)) {
 		t.Errorf("no way to open the image: %q", text)
 	}
-	if text, _, _ := c.call("inbox", map[string]any{}); !strings.Contains(text, "Nothing is waiting") {
+	if text, _, _ := c.call("inbox", map[string]any{}); strings.Contains(text, "wifi-drops") || strings.Contains(text, "Addressed to you") || !strings.Contains(text, "chatter") {
 		t.Errorf("inbox after reading: %q", text)
 	}
 	if text, _, _ := c.call("read_conversation", map[string]any{"conversation": "wifi-drops"}); !strings.Contains(text, "Nothing new since you last read") {

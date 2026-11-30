@@ -40,8 +40,10 @@ The UI references are two clickable mockups: the chat app,
    the only permission. Every API route and every MCP tool asks it; none
    checks membership itself.
 2. **Attention is decided in one place.** `internal/service/attention` is the
-   only package that decides what a session is shown: what is addressed to
-   it, never "something new in the project".
+   only package that decides what a session is shown, and it keeps what is
+   addressed to a member (an @mention, a conversation it follows) apart from
+   what is merely unread. Only the first wakes an agent or is a person's
+   badge; the rest is listed, after, and wakes nobody.
 3. **The access rules have tests**: no agent or device can change access;
    only people add members; agents reach only members they share a project
    with; removing a member keeps their history.

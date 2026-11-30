@@ -78,9 +78,9 @@ func names(es []Entry) string {
 	return strings.Join(out, " ")
 }
 
-// The rule: an agent is offered what mentions it and what it follows, and
-// nothing else that is new in the project.
-func TestOnlyWhatIsAddressedToTheAgent(t *testing.T) {
+// The rule: what mentions an agent and what it follows are addressed to it;
+// the rest that is new in the project is listed after, as unread.
+func TestAddressedApartFromUnread(t *testing.T) {
 	w := newWorld(t)
 	w.send(t, w.guillaume, "chatter", "lunch at noon?")
 	w.send(t, w.guillaume, "wifi-drops", "@dev-code the upload drops after 30 s")
@@ -91,7 +91,7 @@ func TestOnlyWhatIsAddressedToTheAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := names(in); got != "build:mentioned wifi-drops:mentioned" {
+	if got := names(in); got != "build:mentioned wifi-drops:mentioned emails:unread chatter:unread" {
 		t.Errorf("inbox: %s", got)
 	}
 	if in[0].By.AuthorName != "dev-build" || in[0].By.AuthorKind != store.Device {
@@ -104,12 +104,12 @@ func TestOnlyWhatIsAddressedToTheAgent(t *testing.T) {
 	}
 	w.send(t, w.devCode, "wifi-drops", "looking")
 	in, _ = w.att.Inbox(ctx, w.devCode, w.be98)
-	if got := names(in); got != "build:mentioned" {
+	if got := names(in); got != "build:mentioned emails:unread chatter:unread" {
 		t.Errorf("after reading: %s", got)
 	}
 	w.send(t, w.guillaume, "wifi-drops", "here is the second run")
 	in, _ = w.att.Inbox(ctx, w.devCode, w.be98)
-	if got := names(in); got != "build:mentioned wifi-drops:following" {
+	if got := names(in); got != "build:mentioned wifi-drops:following emails:unread chatter:unread" {
 		t.Errorf("after a reply: %s", got)
 	}
 
@@ -119,8 +119,23 @@ func TestOnlyWhatIsAddressedToTheAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	in, _ = w.att.Inbox(ctx, w.devCode, w.be98)
-	if got := names(in); got != "build:mentioned" {
+	if got := names(in); got != "build:mentioned emails:unread chatter:unread" {
 		t.Errorf("after closing: %s", got)
+	}
+
+	// A person's badge counts the mentions alone.
+	w.send(t, w.devCode, "chatter", "noon works, @guillaume")
+	w.send(t, w.devCode, "chatter", "or one")
+	m, err := w.att.Mentions(ctx, w.guillaume, w.be98)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total int
+	for _, n := range m {
+		total += n
+	}
+	if total != 1 {
+		t.Errorf("mentions of guillaume: %v", m)
 	}
 }
 

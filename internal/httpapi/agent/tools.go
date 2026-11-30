@@ -47,8 +47,9 @@ func (a *Agent) tools() []mcp.Tool {
 		{
 			Name:  "inbox",
 			Title: "What is waiting for you",
-			Description: "What is addressed to you in the selected project: conversations where you are @mentioned, " +
-				"and new messages in conversations you posted in. Each line says why, how much is new and about what reading it costs. " +
+			Description: "What is new for you in the selected project: first what is addressed to you (conversations where you are @mentioned, " +
+				"and new messages where you posted), then the rest unread, which is not addressed to you. " +
+				"Each line says why, how much is new and about what reading it costs. " +
 				"Start here; open a conversation with read_conversation only if it is listed or you were given its name.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 			ReadOnly:    true,
@@ -275,21 +276,28 @@ func (a *Agent) chooseProject(ctx context.Context, who access.Who, ps []store.Pr
 	}
 	waiting := 0
 	lines := make([]string, len(ps))
+	called := make([]bool, len(ps))
 	for i, p := range ps {
 		es, err := a.att.Inbox(ctx, who, p)
 		if err != nil {
 			return nil, toolError(err)
 		}
-		what := "nothing for you"
+		what := "nothing new"
 		if len(es) > 0 {
-			waiting++
 			what = waitingSummary(es)
+		}
+		for _, e := range es {
+			if e.Addressed() {
+				called[i] = true
+				waiting++
+				break
+			}
 		}
 		lines[i] = fmt.Sprintf("  %-*s  %s", width, p.Name, what)
 	}
 	for i, l := range lines {
 		b.WriteString(l)
-		if waiting == 1 && !strings.HasSuffix(l, "nothing for you") {
+		if waiting == 1 && called[i] {
 			b.WriteString("   ← the only project with something for you")
 		}
 		if i < len(lines)-1 {
@@ -299,14 +307,18 @@ func (a *Agent) chooseProject(ctx context.Context, who access.Who, ps []store.Pr
 	return b.String(), nil
 }
 
-// waitingSummary is a project's inbox in a few words: "2 mentions, 1 followed".
+// waitingSummary is a project's inbox in a few words: "2 conversations
+// mentioning you, 1 you follow with new messages, 3 unread".
 func waitingSummary(es []attention.Entry) string {
-	var m, f int
+	var m, f, u int
 	for _, e := range es {
-		if e.Reason == attention.Mentioned {
+		switch e.Reason {
+		case attention.Mentioned:
 			m++
-		} else {
+		case attention.Following:
 			f++
+		default:
+			u++
 		}
 	}
 	var parts []string
@@ -315,6 +327,9 @@ func waitingSummary(es []attention.Entry) string {
 	}
 	if f > 0 {
 		parts = append(parts, fmt.Sprintf("%d you follow with new messages", f))
+	}
+	if u > 0 {
+		parts = append(parts, fmt.Sprintf("%d unread, not addressed to you", u))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -370,19 +385,31 @@ func (a *Agent) wait(ctx context.Context, raw json.RawMessage) (any, error) {
 
 func writeInbox(b *strings.Builder, es []attention.Entry) {
 	if len(es) == 0 {
-		b.WriteString("Nothing is waiting for you: no mention, and nothing new where you posted.\n")
+		b.WriteString("Nothing new: no mention, nothing where you posted, nothing unread.\n")
 		return
 	}
-	b.WriteString("Waiting for you (quotes are what members wrote):\n")
 	width := 0
 	for _, e := range es {
 		width = max(width, len(e.Conversation.Name))
 	}
 	now := time.Now()
-	for _, e := range es {
+	unread := false
+	for i, e := range es {
+		if i == 0 && e.Addressed() {
+			b.WriteString("Addressed to you (quotes are what members wrote):\n")
+		}
+		if !e.Addressed() && !unread {
+			unread = true
+			// What is not addressed to the agent is there to be known
+			// about, not answered: a busy project's chatter is not a task.
+			b.WriteString("Unread, not addressed to you (read one only if it concerns your task):\n")
+		}
 		why := "new messages where you posted, last from " + e.By.AuthorName
-		if e.Reason == attention.Mentioned {
+		switch e.Reason {
+		case attention.Mentioned:
 			why = "mentioned by " + e.By.AuthorName
+		case attention.Unread:
+			why = "last from " + e.By.AuthorName
 		}
 		parts := []string{why, fmt.Sprintf("%d new", e.New)}
 		if e.Images > 0 {

@@ -209,9 +209,9 @@ export class ConversationView extends Component {
         this.app.replace(pathOf({ kind: 'list' }));
         return;
       }
-      // Opening it read it: the list's unread count goes.
+      // Opening it read it: the list's unread and mentions go.
       const c = this.app.store.conversation(this.address);
-      if (c) c.unread = 0;
+      if (c) Object.assign(c, { unread: 0, mentions: 0 });
       this.app.list.drawRows();
     }
     this.render();

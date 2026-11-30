@@ -26,6 +26,8 @@ export interface Conversation {
   title: string;
   messages: number;
   unread?: number;
+  /** How many of the unread @mention me: the badge; the rest is bold. */
+  mentions?: number;
   last_at?: string;
   closed?: boolean;
   last?: { author: string; text?: string; files?: number };

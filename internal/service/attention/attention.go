@@ -1,16 +1,23 @@
-// Package attention decides what an agent is shown: what is addressed to it,
-// never "something new in the project" (docs/design.md, "Attention"; rule 2
-// in CLAUDE.md). It is the only package that decides this; the MCP tools
-// show what it returns and choose nothing themselves.
+// Package attention decides what a member is shown, and tells what is
+// addressed to them apart from what is merely unread (docs/design.md,
+// "Attention"; rule 2 in CLAUDE.md). It is the only package that decides
+// this; the MCP tools and the chat's list show what it returns and choose
+// nothing themselves.
 //
-// Access says what an agent may read; attention says what it should. An
-// agent in a busy project may read everything there and is offered only:
+// Access says what a member may read; attention says what it should. Every
+// conversation of the project with something new is in the inbox, and each
+// says why:
 //
-//   - conversations where a message it has not been shown @mentions it, by a
-//     person, an agent or a device ("build failed @dev-code" calls it the way
-//     a person would);
-//   - conversations it has posted in, which it follows, when something new
-//     has arrived there.
+//   - mentioned: a message it has not been shown @mentions it, by a person,
+//     an agent or a device ("build failed @dev-code" calls it the way a
+//     person would);
+//   - following: it has posted there, and something new has arrived;
+//   - unread: the rest, new in the project but addressed to nobody in
+//     particular.
+//
+// The first two are addressed to it: they wake an agent's Wait and are the
+// badge in a person's list. Unread wakes nobody: an agent sees it when it
+// looks at its inbox, a person as a conversation in bold.
 //
 // A closed conversation leaves everyone's attention. What has been shown is
 // the member's read position, the one the chat shows as "Read by dev-code":
@@ -56,7 +63,24 @@ type Reason string
 const (
 	Mentioned Reason = "mentioned"
 	Following Reason = "following"
+	// Unread is what is new and addressed to nobody in particular.
+	Unread Reason = "unread"
 )
+
+// Addressed says whether an entry calls its member: a mention, or a
+// conversation it follows. Only these wake a Wait.
+func (e Entry) Addressed() bool { return e.Reason != Unread }
+
+// rank orders the inbox: what calls the member before the rest.
+func rank(r Reason) int {
+	switch r {
+	case Mentioned:
+		return 0
+	case Following:
+		return 1
+	}
+	return 2
+}
 
 // Entry is one conversation waiting for the agent.
 type Entry struct {
@@ -87,8 +111,8 @@ const (
 	perMessage = 30
 )
 
-// Inbox is what is waiting for who in p, mentions first, then the most
-// recent.
+// Inbox is what is new for who in p: mentions first, then what it follows,
+// then the rest unread, each the most recent first.
 func (s *Service) Inbox(ctx context.Context, who access.Who, p store.Project) ([]Entry, error) {
 	if err := s.acc.CanRead(ctx, who, p); err != nil {
 		return nil, err
@@ -130,10 +154,10 @@ func (s *Service) Inbox(ctx context.Context, who access.Who, p store.Project) ([
 	for _, id := range order {
 		e := byConv[id]
 		if e.Reason == "" {
-			if !posted[id] {
-				continue
+			e.Reason = Unread
+			if posted[id] {
+				e.Reason = Following
 			}
-			e.Reason = Following
 		}
 		c, ok := convs[id]
 		if !ok || c.ClosedAt != nil {
@@ -143,11 +167,32 @@ func (s *Service) Inbox(ctx context.Context, who access.Who, p store.Project) ([
 		out = append(out, *e)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
-		if (out[i].Reason == Mentioned) != (out[j].Reason == Mentioned) {
-			return out[i].Reason == Mentioned
+		if ri, rj := rank(out[i].Reason), rank(out[j].Reason); ri != rj {
+			return ri < rj
 		}
 		return out[i].By.CreatedAt.After(out[j].By.CreatedAt)
 	})
+	return out, nil
+}
+
+// Mentions counts, by conversation, the messages who has not read that
+// @mention them: the badge in a person's list, apart from the rest of what
+// is unread there.
+func (s *Service) Mentions(ctx context.Context, who access.Who, p store.Project) (map[int64]int, error) {
+	if err := s.acc.CanRead(ctx, who, p); err != nil {
+		return nil, err
+	}
+	unseen, err := s.st.Unseen(ctx, who.ID, p.ID, scan)
+	if err != nil {
+		return nil, err
+	}
+	mention := Mention(who.Name)
+	out := map[int64]int{}
+	for _, u := range unseen {
+		if mention.MatchString(u.Text) {
+			out[u.ConversationID]++
+		}
+	}
 	return out, nil
 }
 

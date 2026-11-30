@@ -21,7 +21,8 @@ const settle = 300 * time.Millisecond
 // Wait blocks until something addressed to who arrives in p, or until
 // timeout. It returns what arrived during the call, and what was already
 // waiting beside it: an agent looping on wait is woken by what is new, not
-// again and again by what it chose to leave.
+// again and again by what it chose to leave. Only what is addressed counts,
+// both ways: an unread message for nobody in particular wakes no one.
 //
 // It reads nothing on a timer. It listens on the project's topic in
 // internal/live, which every message published there marks, and reads the
@@ -36,7 +37,7 @@ func (s *Service) Wait(ctx context.Context, who access.Who, p store.Project, tim
 
 	// The baseline is read after subscribing, so a message that lands
 	// between the two is either in it or announced.
-	base, err := s.Inbox(ctx, who, p)
+	base, err := s.addressed(ctx, who, p)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -47,7 +48,7 @@ func (s *Service) Wait(ctx context.Context, who access.Who, p store.Project, tim
 	for {
 		select {
 		case <-ctx.Done():
-			waiting, err := s.Inbox(context.WithoutCancel(ctx), who, p)
+			waiting, err := s.addressed(context.WithoutCancel(ctx), who, p)
 			return nil, waiting, err
 		case _, open := <-sub.C:
 			if !open {
@@ -58,7 +59,7 @@ func (s *Service) Wait(ctx context.Context, who access.Who, p store.Project, tim
 		case <-ctx.Done():
 		case <-time.After(settle):
 		}
-		now, err := s.Inbox(context.WithoutCancel(ctx), who, p)
+		now, err := s.addressed(context.WithoutCancel(ctx), who, p)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -74,6 +75,18 @@ func (s *Service) Wait(ctx context.Context, who access.Who, p store.Project, tim
 		}
 		waiting = nil
 	}
+}
+
+// addressed is the inbox without what is merely unread.
+func (s *Service) addressed(ctx context.Context, who access.Who, p store.Project) ([]Entry, error) {
+	es, err := s.Inbox(ctx, who, p)
+	out := es[:0]
+	for _, e := range es {
+		if e.Addressed() {
+			out = append(out, e)
+		}
+	}
+	return out, err
 }
 
 func latest(es []Entry) map[int64]int64 {

@@ -269,7 +269,7 @@ func (s *Store) Unread(ctx context.Context, identityID, projectID int64) (map[in
 	rows, err := s.db.QueryContext(ctx, `SELECT m.conversation_id, COUNT(*) FROM messages m
 		JOIN conversations c ON c.id = m.conversation_id
 		LEFT JOIN reads r ON r.conversation_id = m.conversation_id AND r.identity_id = ?
-		WHERE c.project_id = ? AND m.author_id <> ? AND m.id > COALESCE(r.message_id, 0)
+		WHERE c.project_id = ? AND m.author_id <> ? AND m.id > COALESCE(r.message_id, 0) AND m.deleted_at IS NULL
 		GROUP BY m.conversation_id`, identityID, projectID, identityID)
 	if err != nil {
 		return nil, err

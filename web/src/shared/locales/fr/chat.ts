@@ -66,6 +66,9 @@ export const chat: Record<string, string> = {
   '{n} file': '{n} fichier',
   '{n} files': '{n} fichiers',
   'No message yet': "Aucun message pour l'instant",
+  '{n} mention': '{n}\u00a0mention',
+  '{n} mentions': '{n}\u00a0mentions',
+  Unread: 'Non lu',
   'You: {text}': 'Vous : {text}',
   '{author}: {text}': '{author} : {text}',
   // sheets.ts
