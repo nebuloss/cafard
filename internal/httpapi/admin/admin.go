@@ -26,6 +26,7 @@
 //	POST   /admin/api/members/{name}/token    a new token, for a device
 //	GET    /admin/api/members/{name}/signins
 //	DELETE /admin/api/members/{name}/signins/{id}
+//	DELETE /admin/api/members/{name}/signins       every one: {"signed_out": n}
 //	GET    /admin/api/projects
 //	POST   /admin/api/projects
 //	PATCH  /admin/api/projects/{name}         archived, retention, quota, members (the full set)
@@ -108,6 +109,7 @@ func (a *Admin) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/api/members/{name}/token", a.auth(a.memberToken))
 	mux.HandleFunc("GET /admin/api/members/{name}/signins", a.auth(a.signins))
 	mux.HandleFunc("DELETE /admin/api/members/{name}/signins/{id}", a.auth(a.deleteSignin))
+	mux.HandleFunc("DELETE /admin/api/members/{name}/signins", a.auth(a.deleteSignins))
 	mux.HandleFunc("GET /admin/api/projects", a.auth(a.projects))
 	mux.HandleFunc("POST /admin/api/projects", a.auth(a.createProject))
 	mux.HandleFunc("PATCH /admin/api/projects/{name}", a.auth(a.patchProject))
@@ -646,6 +648,31 @@ func (a *Admin) deleteSignin(w http.ResponseWriter, r *http.Request, who access.
 		}
 	}
 	writeError(w, http.StatusNotFound, string(access.NotFound), say(r, "No such sign-in."))
+}
+
+// deleteSignins signs a person out everywhere: a lost phone, or someone
+// leaving. Each sign-in ends through access, which records it, as one
+// signed out by hand would be.
+func (a *Admin) deleteSignins(w http.ResponseWriter, r *http.Request, who access.Who) {
+	i, err := a.identity(r)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	ss, err := a.st.Signins(r.Context(), i.ID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	n := 0
+	for _, s := range ss {
+		if err := a.acc.SignOut(r.Context(), who, s); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		n++
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"signed_out": n})
 }
 
 type projectJSON struct {

@@ -113,6 +113,8 @@ export const chat: Record<string, string> = {
   Cancel: 'Annuler',
   'Saved: {added} added, {removed} removed.': 'Enregistré : {added} en plus, {removed} en moins.',
   'Signed out.': 'Connexion fermée.',
+  'Sign out of the others': 'Déconnecter les autres',
+  'Signed out of the others.': 'Autres connexions fermées.',
   'You are signed out.': 'Déconnexion effectuée.',
   '{what} · this one': '{what} · celle-ci',
   'admin UI': "interface d'admin",

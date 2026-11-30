@@ -96,6 +96,30 @@ func (a *API) deleteMySignin(w http.ResponseWriter, r *http.Request, who access.
 	writeError(w, http.StatusNotFound, string(access.NotFound), say(r, "No such sign-in."))
 }
 
+// deleteOtherSignins signs the person out of every browser but the one
+// asking, as a messaging app's "terminate other sessions" does: the one in
+// hand stays, so they are not locked out by their own button.
+func (a *API) deleteOtherSignins(w http.ResponseWriter, r *http.Request, who access.Who) {
+	cur, _ := signinFrom(r.Context())
+	ss, err := a.acc.Signins(r.Context(), who)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	n := 0
+	for _, s := range ss {
+		if s.ID == cur.ID {
+			continue
+		}
+		if err := a.acc.SignOut(r.Context(), who, s); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		n++
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"signed_out": n})
+}
+
 // phoneCode is "Sign in another phone": a code a phone scans to be signed
 // in as the person, for two minutes, once. It needs the chat app's sign-in,
 // a person's, rather than a token; people have no password to ask again.

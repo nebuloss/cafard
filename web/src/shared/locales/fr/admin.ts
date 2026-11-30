@@ -93,6 +93,10 @@ export const admin: Record<string, string> = {
   Client: 'Client',
   'Run on {name}, as the user its agents run as.': "À lancer sur {name}, sous l'utilisateur de ses agents.",
   'Sign-in link': 'Lien de connexion',
+  'Sign out everywhere': 'Déconnecter partout',
+  'Sign {name} out everywhere?': 'Déconnecter {name} partout ?',
+  'Signed out everywhere.': 'Déconnecté partout.',
+  'A lost phone, or someone leaving: they need a new sign-in link after': "Un téléphone perdu, ou un départ : il faudra ensuite un nouveau lien de connexion",
   'Open in a new tab': 'Ouvrir dans un nouvel onglet',
   'Signs this browser in as {name}': 'Connecte ce navigateur en tant que {name}',
   '{name} opens it, or scans the code, on the device they will use, and is signed in. No password.':

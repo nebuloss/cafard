@@ -14,6 +14,7 @@
 //	GET    /api/v1/me                                   who the credential is, and their projects
 //	GET    /api/v1/me/signins                           a person's sign-ins
 //	DELETE /api/v1/me/signins/{id}
+//	DELETE /api/v1/me/signins                           every one but this: {"signed_out": n}
 //	POST   /api/v1/me/phone                             a QR code that signs in another phone
 //	GET    /api/v1/events                               what changed, as server-sent events (live)
 //	GET    /api/v1/wait?project=P&timeout=50            block until something is addressed to you (agents)
@@ -90,6 +91,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/me", a.auth(a.me))
 	mux.HandleFunc("GET /api/v1/me/signins", a.auth(a.mySignins))
 	mux.HandleFunc("DELETE /api/v1/me/signins/{id}", a.auth(a.deleteMySignin))
+	mux.HandleFunc("DELETE /api/v1/me/signins", a.auth(a.deleteOtherSignins))
 	mux.HandleFunc("POST /api/v1/me/phone", a.auth(a.phoneCode))
 	mux.HandleFunc("GET /api/v1/events", a.auth(a.events))
 	mux.HandleFunc("GET /api/v1/wait", a.auth(a.wait))

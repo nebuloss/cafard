@@ -211,6 +211,20 @@ func TestSignInAnotherPhone(t *testing.T) {
 	if !strings.Contains(string(list), "Chrome on Android") || !strings.Contains(string(list), `"current": true`) {
 		t.Errorf("sign-ins: %s", list)
 	}
+
+	// Signing out of the others ends the phone's and keeps this one.
+	if code, body := p.call("DELETE", "/api/v1/me/signins", nil); code != 200 || !strings.Contains(string(body), `"signed_out": 1`) {
+		t.Errorf("signing out of the others: %d %s", code, body)
+	}
+	me, _ = http.NewRequest("GET", r.srv.URL+"/api/v1/me", nil)
+	resp, _ = phone.Do(me)
+	resp.Body.Close()
+	if resp.StatusCode != 401 {
+		t.Errorf("the phone after signing out of the others: %d", resp.StatusCode)
+	}
+	if code, _ := p.call("GET", "/api/v1/me", nil); code != 200 {
+		t.Errorf("this browser after signing out of the others: %d", code)
+	}
 }
 
 // The stream says what changed, for the projects the member can read only.
