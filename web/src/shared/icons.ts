@@ -33,6 +33,7 @@ const PATHS = {
   moon: '<path d="M20 13.5A8 8 0 1110.5 4a6.5 6.5 0 009.5 9.5z"/>',
   wifiOff: '<path d="M3 3l18 18"/><path d="M8.5 16.4a5 5 0 017 0M5 12.9a10 10 0 015.2-2.7M19 12.9a10 10 0 00-2.6-1.8M2 8.8a15 15 0 014.2-2.6M22 8.8A15 15 0 0011 5.1"/><path d="M12 20h.01"/>',
   chevDown: '<path d="M7 10l5 5 5-5"/>',
+  chevUp: '<path d="M7 14l5-5 5 5"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

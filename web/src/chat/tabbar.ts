@@ -1,29 +1,37 @@
-import { Component } from '@shared/component';
+import { Component, swallowNextClick } from '@shared/component';
 import { Html, html } from '@shared/html';
 import { n, t } from '@shared/i18n';
 import { Icon } from '@shared/icons';
 import { ui } from '@shared/ui';
 import { Avatar } from '@shared/widgets';
 import type { ChatApp } from './app';
+import { ConversationSheet } from './convsheet';
 import { MembersPanel } from './memberspanel';
 import { pathOf } from './route';
 
 /**
  * TabBar is the open conversations as a browser's tabs, across the top of
  * the conversation pane: the one shown is joined to the pane under it; ×
- * closes one, and closing the one shown goes to its neighbour. A phone has
- * no room for it and its own back to the list, so it shows from 840px, where
- * the list and a conversation sit side by side.
+ * closes one, and closing the one shown goes to its neighbour; a right
+ * click or a long press opens the conversation's menu. On a phone it is
+ * the conversation's only bar: the way back to the list on its left,
+ * narrower tabs, and the members button opening the details.
  */
 export class TabBar extends Component {
   constructor(private readonly app: ChatApp) {
-    super('div', 'tabbar hidden min-[840px]:flex shrink-0 items-end border-b border-outline-variant bg-surface-highest');
+    super('div', 'tabbar flex shrink-0 items-end border-b border-outline-variant bg-surface-highest');
     this.root.setAttribute('role', 'tablist');
     this.root.setAttribute('aria-label', t('Open conversations'));
     this.actions = {
       'tab-open': (el) => this.goTo(el.dataset['v'] ?? null),
       'tab-close': (el) => this.close(el.dataset['v'] ?? ''),
+      back: () => this.app.back(),
       'members-toggle': () => {
+        // A phone has no room for the column: the details list the members.
+        if (!matchMedia('(min-width: 840px)').matches) {
+          this.app.current?.openDetails();
+          return;
+        }
         this.app.current?.toggleMembers();
         this.render();
       },
@@ -42,6 +50,37 @@ export class TabBar extends Component {
       this.close(tab.dataset['v'] ?? '');
     });
     this.dragging();
+    this.menus();
+  }
+
+  /** A tab's menu is its conversation's: a right click, or a long press. */
+  private menus(): void {
+    const open = (tab: HTMLElement, at?: { x: number; y: number }) => {
+      const found = this.app.store.byUid(tab.dataset['v'] ?? '');
+      const p = found && this.app.store.projects.find((x) => x.name === found.project);
+      if (found && p && !p.archived) ConversationSheet.open(this.app, found.project, found.c, at);
+    };
+    this.root.addEventListener('contextmenu', (e) => {
+      const tab = (e.target as Element).closest<HTMLElement>('[role=tab]');
+      if (!tab) return;
+      e.preventDefault();
+      open(tab, { x: e.clientX, y: e.clientY });
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    this.root.addEventListener('pointerdown', (e) => {
+      const tab = (e.target as Element).closest<HTMLElement>('[role=tab]');
+      if (!tab || !e.isPrimary || e.pointerType === 'mouse') return;
+      const x = e.clientX, y = e.clientY;
+      const cancel = (m: PointerEvent) => {
+        if (m.type !== 'pointermove' || Math.hypot(m.clientX - x, m.clientY - y) > 10) clearTimeout(timer);
+      };
+      timer = setTimeout(() => {
+        swallowNextClick();
+        navigator.vibrate?.(15);
+        open(tab);
+      }, 450);
+      for (const ev of ['pointerup', 'pointercancel', 'pointermove'] as const) tab.addEventListener(ev, cancel, { once: ev !== 'pointermove' });
+    });
   }
 
   /**
@@ -103,11 +142,12 @@ export class TabBar extends Component {
       const on = addr === current;
       const title = c?.title ?? addr;
       const unread = !on && !!c?.unread;
-      return html`<div class="group/tab relative -mb-px flex h-9 w-[200px] min-w-[110px] shrink items-center rounded-t-lg border border-b-0 data-[drop=after]:shadow-[inset_-2px_0_0_var(--color-primary)] data-[drop=before]:shadow-[inset_2px_0_0_var(--color-primary)] ${on ? 'border-outline-variant bg-surface-lowest text-on-surface' : 'border-transparent text-on-surface-variant hover:bg-surface-high'}" role="tab" aria-selected="${String(on)}" data-v="${addr}" draggable="true">
+      return html`<div class="group/tab relative -mb-px flex h-9 w-[150px] min-w-[96px] shrink items-center pointer-coarse:select-none [-webkit-touch-callout:none] min-[840px]:w-[200px] min-[840px]:min-w-[110px] rounded-t-lg border border-b-0 data-[drop=after]:shadow-[inset_-2px_0_0_var(--color-primary)] data-[drop=before]:shadow-[inset_2px_0_0_var(--color-primary)] ${on ? 'border-outline-variant bg-surface-lowest text-on-surface' : 'border-transparent text-on-surface-variant hover:bg-surface-high'}" role="tab" aria-selected="${String(on)}" data-v="${addr}" draggable="true">
         <button class="flex h-full min-w-0 flex-1 items-center gap-1.5 pr-1 pl-3 text-left text-[13px] ${on || unread ? 'font-semibold' : 'font-medium'}" data-act="tab-open" data-v="${addr}" title="${a ? `${title} · ${a.project}` : title}">${c?.closed ? html`<span class="shrink-0 [&_.ic]:size-3.5" title="${t('closed')}">${Icon.of('lock')}</span>` : ''}<span class="min-w-0 truncate">${title}</span>${unread ? html`<span class="size-2 shrink-0 rounded-full bg-primary"></span>` : ''}</button>
-        <button class="state-layer mr-1.5 grid size-6 shrink-0 place-items-center rounded-full [&_.ic]:size-3.5 ${on ? '' : 'opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100'}" data-act="tab-close" data-v="${addr}" aria-label="${t('Close tab {title}', { title })}" title="${t('Close tab')}">${Icon.of('close')}</button></div>`;
+        <button class="state-layer mr-1.5 grid size-6 shrink-0 place-items-center rounded-full [&_.ic]:size-3.5 ${on ? '' : 'opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden'}" data-act="tab-close" data-v="${addr}" aria-label="${t('Close tab {title}', { title })}" title="${t('Close tab')}">${Icon.of('close')}</button></div>`;
     });
-    return html`<div class="tab-strip flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto px-2 pt-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">${Html.join(tabs)}</div>${this.tools()}`;
+    const back = this.app.currentAddress ? html`<button class="${ui.iconBtn} ml-1 size-9 self-center min-[840px]:hidden" data-act="back" aria-label="${t('Back to conversations')}">${Icon.of('back')}</button>` : '';
+    return html`${back}<div class="tab-strip flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto px-2 pt-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">${Html.join(tabs)}</div>${this.tools()}`;
   }
 
   /**
@@ -125,7 +165,7 @@ export class TabBar extends Component {
     const label = n(members.length, '{n} member', '{n} members');
     return html`<div class="flex shrink-0 items-center gap-1 self-center px-2">
       <button class="state-layer flex h-8 items-center gap-1.5 rounded-full pr-2.5 pl-2 text-[13px] font-medium ${open ? 'bg-secondary-container text-on-secondary-container' : 'text-on-surface-variant'}" data-act="members-toggle" aria-pressed="${String(open)}" aria-label="${label}" title="${open ? t('Hide members') : t('Show members')}"><span class="flex *:-ml-1.5 *:border-2 *:border-surface-highest first:*:ml-0">${Html.join(faces)}</span>${String(members.length)}</button>
-      <button class="${ui.iconBtn} size-8" data-act="details" aria-label="${t('Members and files')}" title="${t('Members and files')}">${Icon.of('info')}</button></div>`;
+      <button class="${ui.iconBtn} size-8 max-[840px]:hidden" data-act="details" aria-label="${t('Members and files')}" title="${t('Members and files')}">${Icon.of('info')}</button></div>`;
   }
 
   protected override afterRender(): void {
@@ -135,7 +175,8 @@ export class TabBar extends Component {
   }
 
   private goTo(uid: string | null): void {
-    this.app.go(uid ? pathOf({ kind: 'c', uid }) : pathOf({ kind: 'list' }));
+    if (uid) this.app.swap(pathOf({ kind: 'c', uid }));
+    else this.app.back();
   }
 
   private close(uid: string): void {

@@ -38,6 +38,8 @@ export class ConversationSheet extends Component {
       'rename-save': () => void this.saveTitle(),
       'toggle-closed': () => void this.toggleClosed(),
       delete: () => this.askDelete(),
+      'move-up': () => this.step(-1),
+      'move-down': () => this.step(1),
       'move-to': (el) => {
         this.app.layer.close();
         ConversationSheet.move(this.app, this.project, this.c, el.dataset['v'] ?? '');
@@ -117,7 +119,35 @@ export class ConversationSheet extends Component {
       <button class="${ROW}" data-act="rename">${Icon.of('pencil')}${t('Rename')}</button>
       <button class="${ROW}" data-act="toggle-closed">${Icon.of(this.c.closed ? 'read' : 'lock')}${this.c.closed ? t('Reopen conversation') : t('Close conversation')}</button>
       ${ConversationSheet.canDelete(this.app, this.c) ? html`<button class="${ROW} text-error [&_.ic]:!text-error" data-act="delete">${Icon.of('trash')}${t('Delete conversation')}</button>` : ''}
+      ${this.orderRows(ROW)}
     </div>${this.moveRows(ROW)}`;
+  }
+
+  /** Move up and Move down, where it has a neighbour that way. */
+  private orderRows(row: string): Html {
+    if (!ConversationSheet.canArrange(this.app)) return Html.empty;
+    const { list, i } = this.neighbours();
+    if (i < 0) return Html.empty;
+    return html`${i > 0 ? html`<button class="${row}" data-act="move-up">${Icon.of('chevUp')}${t('Move up')}</button>` : ''}${i < list.length - 1 ? html`<button class="${row}" data-act="move-down">${Icon.of('chevDown')}${t('Move down')}</button>` : ''}`;
+  }
+
+  /** Its neighbours in its project's list, for Move up and Move down. */
+  private neighbours(): { list: Conversation[]; i: number } {
+    const list = this.app.store.conversations.get(this.project) ?? [];
+    return { list, i: list.findIndex((x) => x.name === this.c.name) };
+  }
+
+  /**
+   * One place up or down, as a drag would put it: up is before the one
+   * above; down is before the one two below, or last.
+   */
+  private step(by: -1 | 1): void {
+    this.app.layer.close();
+    const { list, i } = this.neighbours();
+    if (i < 0) return;
+    const before = by < 0 ? list[i - 1]?.name : (list[i + 2]?.name ?? '');
+    if (before === undefined) return;
+    void ConversationSheet.place(this.app, this.project, this.c.name, before);
   }
 
   /** The other projects it can go to, under the menu. */

@@ -26,6 +26,8 @@ export const chat: Record<string, string> = {
   'Hide members': 'Masquer les membres',
   'Manage members': 'Gérer les membres',
   'Move to': 'Déplacer vers',
+  'Move up': 'Monter',
+  'Move down': 'Descendre',
   'Move to {project}?': 'Déplacer vers {project} ?',
   'Its messages and files go with it: the members of {to} can read it, and those of {from} no longer can.':
     'Ses messages et ses fichiers la suivent : les membres de {to} pourront la lire, ceux de {from} ne le pourront plus.',
@@ -48,7 +50,6 @@ export const chat: Record<string, string> = {
   'Members and files': 'Membres et fichiers',
   'Renamed.': 'Renommée.',
   'Start with a message or a file': 'Commencez par un message ou un fichier',
-  'Pick the project it goes to.': 'Choisissez son projet.',
   'You are in no project you can post to.': "Vous n'êtes dans aucun projet où écrire.",
   'Loading…': 'Chargement…',
   'Earlier messages': 'Messages précédents',

@@ -106,14 +106,18 @@ export class ConversationView extends Component {
       'edit-cancel': () => this.cancelEdit(),
 
       log: (el) => this.openLog(Number(el.dataset['v'])),
-      target: (el) => {
-        this.project = el.dataset['v'] ?? this.project;
-        this.render();
-      },
     };
     this.root.addEventListener('input', (e) => {
       const el = e.target as HTMLInputElement;
       if (el.classList.contains('new-title')) this.newTitle = el.value;
+    });
+    // The project of a new conversation, under its name: the + of a project
+    // chose it, and it can still be changed there.
+    this.root.addEventListener('change', (e) => {
+      const el = e.target as HTMLSelectElement;
+      if (!el.classList.contains('new-project')) return;
+      this.project = el.value;
+      history.replaceState(history.state, '', pathOf({ kind: 'new', project: el.value }));
     });
     // Enter in the name goes on to the message, which is what creates it.
     this.root.addEventListener('keydown', (e) => {
@@ -251,10 +255,9 @@ export class ConversationView extends Component {
   }
 
   protected view(): Html {
-    // From 840px the tab names the conversation and the members are a
-    // column, so the header is a phone's only; a new conversation keeps it,
-    // for its name.
-    return html`<header class="chat-head flex min-h-[60px] shrink-0 items-center gap-2.5 border-b border-outline-variant bg-surface py-2 pr-3 pl-2 min-[840px]:pl-5 ${this.address ? 'min-[840px]:hidden' : ''}"></header>
+    // The tab names the conversation, on a phone too (with the way back),
+    // so only a new conversation has a header: its name is typed there.
+    return html`<header class="chat-head flex min-h-[60px] shrink-0 items-center gap-2.5 border-b border-outline-variant bg-surface py-2 pr-3 pl-2 min-[840px]:pl-5 ${this.address ? 'hidden' : ''}"></header>
       <div class="flex min-h-0 flex-1"><div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <div class="timeline flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-4 pt-4 pb-2 min-[840px]:px-6" aria-live="polite"></div>
       <div class="composer-slot"></div></div><div class="members-slot"></div></div>
@@ -272,6 +275,13 @@ export class ConversationView extends Component {
     }
   }
 
+  /** The new conversation's project: a choice where there is more than one. */
+  private projectPicker(subClass: string): Html {
+    const open = this.openProjects();
+    if (open.length < 2) return html`<div class="${subClass} px-1.5">${this.project ?? ''}</div>`;
+    return html`<select class="new-project ${subClass} -ml-0.5 max-w-full rounded-md border border-transparent bg-transparent py-0.5 pr-1 pl-1.5 font-semibold hover:border-outline-variant focus:border-primary focus:outline-none" aria-label="${t('Project')}">${Html.join(open.map((p) => html`<option value="${p.name}" ${p.name === this.project ? Html.raw('selected') : ''}>${p.name}</option>`))}</select>`;
+  }
+
   private drawHead(): void {
     const head = this.find('.chat-head');
     if (!head) return;
@@ -280,7 +290,7 @@ export class ConversationView extends Component {
     const subClass = 'truncate text-[12.5px] text-on-surface-variant';
     if (!this.address) {
       // Named from the start, or after its first message if left empty.
-      head.innerHTML = html`${back}<div class="min-w-0 flex-1"><input class="new-title w-full rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-base font-bold outline-none placeholder:font-semibold placeholder:text-on-surface-variant hover:border-outline-variant focus:border-primary" value="${this.newTitle}" maxlength="120" placeholder="${t('Name the new conversation')}" aria-label="${t('Conversation title')}"><div class="${subClass} px-1.5">${this.project ?? ''}</div></div>`.value;
+      head.innerHTML = html`${back}<div class="min-w-0 flex-1"><input class="new-title w-full rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-base font-bold outline-none placeholder:font-semibold placeholder:text-on-surface-variant hover:border-outline-variant focus:border-primary" value="${this.newTitle}" maxlength="120" placeholder="${t('Name the new conversation')}" aria-label="${t('Conversation title')}">${this.projectPicker(subClass)}</div>`.value;
       return;
     }
     const c = this.thread?.conversation ?? this.app.store.conversation(this.address);
@@ -320,8 +330,7 @@ export class ConversationView extends Component {
     const tl = this.find('.timeline');
     if (!tl) return;
     if (!this.address) {
-      const chips = this.openProjects().map((p) => html`<button class="inline-flex h-8 items-center gap-1.5 rounded-md3-s border border-outline-variant px-3 text-[13px] font-semibold aria-pressed:border-transparent aria-pressed:bg-secondary-container aria-pressed:text-on-secondary-container" data-act="target" data-v="${p.name}" aria-pressed="${String(p.name === this.project)}">${p.name}</button>`);
-      tl.innerHTML = html`<div class="${look.empty}"><h2>${t('Start with a message or a file')}</h2><p>${t('Pick the project it goes to.')}</p><div class="mt-1 flex flex-wrap gap-1.5">${chips.length ? chips : html`<span>${t('You are in no project you can post to.')}</span>`}</div></div>`.value;
+      tl.innerHTML = html`<div class="${look.empty}"><h2>${t('Start with a message or a file')}</h2>${this.openProjects().length ? '' : html`<p>${t('You are in no project you can post to.')}</p>`}</div>`.value;
       return;
     }
     if (!this.thread) {

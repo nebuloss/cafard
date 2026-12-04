@@ -140,6 +140,16 @@ export class ChatApp {
     void this.route();
   }
 
+  /**
+   * Shows path in place of where the page is, keeping how it was reached:
+   * switching tabs, as a browser's do, adds nothing to Back, so Back (and
+   * a phone's way back) still goes to the list.
+   */
+  swap(path: string): void {
+    history.replaceState(history.state, '', path);
+    void this.route();
+  }
+
   /** Goes to path in place of where the page is, as for a conversation that is gone. */
   replace(path: string): void {
     history.replaceState(null, '', path);
