@@ -390,7 +390,10 @@ export class DetailsSheet extends Component {
           Toaster.show(t('Select the text to copy it.'));
         }
       },
-      add: () => this.openPicker(),
+      add: () => DetailsSheet.pickMembers(this.app, this.address.project, this.members, async () => {
+        this.members = await this.app.store.loadMembers(this.address.project);
+        this.render();
+      }),
       'toggle-closed': async () => {
         const closed = !this.app.store.conversation(this.address)?.closed;
         await this.app.attempt(() => this.app.store.api.patch(`/projects/${this.address.path.replace('/', '/conversations/')}`, { closed }),
@@ -453,18 +456,22 @@ export class DetailsSheet extends Component {
     }
   }
 
-  private async openPicker(): Promise<void> {
-    const dir = await this.app.attempt(() => this.app.store.api.get<{ members: Member[] }>('/directory'));
+  /**
+   * Opens the picker over everyone for a project's members; done runs once
+   * the changes are saved and the members read again.
+   */
+  static async pickMembers(app: ChatApp, project: string, members: Member[], done: () => void | Promise<void>): Promise<void> {
+    const dir = await app.attempt(() => app.store.api.get<{ members: Member[] }>('/directory'));
     if (!dir) return;
-    const current = this.members.filter((m) => m.kind !== 'device').map((m) => m.name);
+    const current = members.filter((m) => m.kind !== 'device').map((m) => m.name);
     const state = new PickerState(dir.members.map((m) => ({
       id: m.name, label: m.display_name || m.name, kind: m.kind, avatar: Avatar.of(m, 'sm'),
       text: [m.name, m.display_name, m.description].join(' ').toLowerCase(),
       sub: m.kind === 'person' ? `@${m.name}` : m.description || KindName.of(m.kind),
     })), current, current);
-    this.app.layer2.open(new MembersDialog(this.app, this.address.project, state, async () => {
-      this.members = await this.app.store.loadMembers(this.address.project);
-      this.render();
+    app.layer2.open(new MembersDialog(app, project, state, async () => {
+      await app.attempt(() => app.store.loadMembers(project));
+      await done();
     }), 'center');
   }
 }

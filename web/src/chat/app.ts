@@ -68,6 +68,11 @@ export class ChatApp {
     }
   }
 
+  /** The conversation shown, if one is: the tab strip's buttons act on it. */
+  get current(): ConversationView | null {
+    return this.view;
+  }
+
   /** The conversation open now, if one is. */
   get currentAddress(): Address | null {
     return this.view?.address ?? null;

@@ -11,6 +11,7 @@ import { Albums, type Item } from './album';
 import { pathOf } from './route';
 import { Composer } from './composer';
 import { download, look } from './look';
+import { MembersPanel } from './memberspanel';
 import { DetailsSheet, ImageViewer, MessageSheet } from './sheets';
 import { Address, type Thread } from './store';
 import { MessageText } from './text';
@@ -49,6 +50,8 @@ export function isLog(f: FileInfo): boolean {
 export class ConversationView extends Component {
   private thread: Thread | null = null;
   private members: Member[] = [];
+  /** The members' column, for a conversation that exists. */
+  private readonly panel: MembersPanel | null;
   private readonly composer: Composer;
   private renaming = false;
   private project: string;
@@ -70,6 +73,7 @@ export class ConversationView extends Component {
   ) {
     super('main', look.pane);
     this.project = address?.project ?? project ?? this.openProjects()[0]?.name ?? '';
+    this.panel = address ? new MembersPanel(app, address.project) : null;
     this.composer = new Composer({
       send: (text, files) => this.send(text, files),
       members: () => this.members.filter((m) => m.name !== this.app.store.me?.name),
@@ -82,9 +86,7 @@ export class ConversationView extends Component {
         this.renaming = true;
         this.drawHead();
       },
-      details: () => {
-        if (this.address) this.app.layer.open(new DetailsSheet(this.app, this.address), 'right', undefined, look.sideSheet);
-      },
+      details: () => this.openDetails(),
       earlier: async () => {
         await this.app.attempt(() => this.thread?.earlier() ?? Promise.resolve());
         this.drawTimeline(false);
@@ -198,6 +200,22 @@ export class ConversationView extends Component {
     return this.app.store.projects.filter((p) => !p.archived);
   }
 
+  /** Shows or hides the members' column, and keeps the choice. */
+  toggleMembers(): void {
+    MembersPanel.shown = !MembersPanel.shown;
+    this.panel?.render();
+  }
+
+  /** The members of this conversation's project, as last read. */
+  get memberList(): readonly Member[] {
+    return this.app.store.members.get(this.project) ?? this.members;
+  }
+
+  /** Opens the details: the address, the files, closing it. */
+  openDetails(): void {
+    if (this.address) this.app.layer.open(new DetailsSheet(this.app, this.address), 'right', undefined, look.sideSheet);
+  }
+
   /** Loads the conversation and its project's members, then draws. */
   async load(): Promise<void> {
     this.render();
@@ -233,9 +251,13 @@ export class ConversationView extends Component {
   }
 
   protected view(): Html {
-    return html`<header class="chat-head flex min-h-[60px] shrink-0 items-center gap-2.5 border-b border-outline-variant bg-surface py-2 pr-3 pl-2 min-[840px]:pl-5"></header>
+    // From 840px the tab names the conversation and the members are a
+    // column, so the header is a phone's only; a new conversation keeps it,
+    // for its name.
+    return html`<header class="chat-head flex min-h-[60px] shrink-0 items-center gap-2.5 border-b border-outline-variant bg-surface py-2 pr-3 pl-2 min-[840px]:pl-5 ${this.address ? 'min-[840px]:hidden' : ''}"></header>
+      <div class="flex min-h-0 flex-1"><div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <div class="timeline flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-4 pt-4 pb-2 min-[840px]:px-6" aria-live="polite"></div>
-      <div class="composer-slot"></div>
+      <div class="composer-slot"></div></div><div class="members-slot"></div></div>
       <div class="drop pointer-events-none absolute inset-2 z-[6] grid place-items-center rounded-2xl border-2 border-dashed border-primary bg-primary-container/85 text-base font-bold text-on-primary-container" hidden>${t('Drop to attach')}</div>`;
   }
 
@@ -244,6 +266,10 @@ export class ConversationView extends Component {
     this.drawTimeline(true);
     this.$('.composer-slot').replaceWith(this.composer.root);
     if (!this.composer.root.childElementCount) this.composer.render();
+    if (this.panel) {
+      this.$('.members-slot').replaceWith(this.panel.root);
+      this.panel.render();
+    }
   }
 
   private drawHead(): void {
