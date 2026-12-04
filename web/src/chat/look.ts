@@ -11,7 +11,6 @@ export const look = {
   pane: 'relative flex min-h-0 min-w-0 flex-col bg-surface max-[840px]:group-data-[pane=list]/app:hidden',
 
   /** A round button holding one icon, filled: the main action of its bar. */
-  iconBtnFilled: 'state-layer grid size-10 shrink-0 place-items-center rounded-full bg-primary text-on-primary',
   /** An icon button on the dark image viewer. */
   iconBtnDark: 'grid size-10 shrink-0 place-items-center rounded-full text-white hover:bg-white/12',
 
@@ -50,3 +49,43 @@ export const look = {
   fileMeta: 'block text-xs text-on-surface-variant',
   fileCard: 'flex w-[min(360px,100%)] items-center gap-2.5 rounded-xl border border-outline-variant bg-surface-low p-2.5 text-left text-on-surface no-underline',
 } as const;
+
+/** A point to put a menu at: the pointer, or a button's corner. */
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * Opens a sheet's content the way the pointer suits: a menu at the point
+ * with a mouse (a right click, a ⋯), from the bottom on a phone, as a small
+ * dialog otherwise.
+ */
+export function openMenu(layer: import('@shared/overlay').Layer, content: import('@shared/component').Component, at?: Point): void {
+  if (at && matchMedia('(pointer: fine)').matches) {
+    layer.open(content, 'menu');
+    layer.placeAt(at.x, at.y);
+    return;
+  }
+  const wide = matchMedia('(min-width: 640px)').matches;
+  layer.open(content, wide ? 'center' : 'bottom', undefined,
+    wide ? 'flex w-full max-w-[420px] flex-col overflow-hidden rounded-md3-xl bg-surface [animation:pop_200ms_cubic-bezier(.2,0,0,1)]'
+      : 'flex max-h-[90%] w-full flex-col rounded-t-md3-xl bg-surface pb-[env(safe-area-inset-bottom,0px)]');
+}
+
+/**
+ * Saves files the way a link with download does. One after another, apart:
+ * a browser lets a page start several downloads only when they do not come
+ * all at once (Chromium asks once, then allows).
+ */
+export async function download(files: { url: string; name: string }[]): Promise<void> {
+  for (const [i, f] of files.entries()) {
+    if (i) await new Promise((r) => setTimeout(r, 400));
+    const a = document.createElement('a');
+    a.href = f.url;
+    a.download = f.name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }
+}

@@ -10,7 +10,7 @@ import { Toaster } from '@shared/toast';
 import { ui } from '@shared/ui';
 import { Avatar, KindName } from '@shared/widgets';
 import type { ChatApp } from './app';
-import { look } from './look';
+import { download, look, openMenu, type Point } from './look';
 import type { Address } from './store';
 import type { FileInfo, LinesPage, Member, Message, Signin } from './types';
 
@@ -204,6 +204,10 @@ export class MessageSheet extends Component {
         this.render();
       },
       'delete-yes': () => void this.remove(),
+      download: () => {
+        this.app.layer.close();
+        void download(MessageSheet.savable(this.messages));
+      },
     };
     this.started = mode;
   }
@@ -211,11 +215,14 @@ export class MessageSheet extends Component {
   private readonly started: 'menu' | 'delete';
 
   /** Opens it the way the screen suits: from the bottom on a phone, a dialog on a desktop. */
-  static open(app: ChatApp, messages: Message[], mine: boolean, hooks: { changed: () => void; edit: (id: number) => void }, mode: 'menu' | 'delete' = 'menu'): void {
-    const wide = matchMedia('(min-width: 640px)').matches;
-    app.layer.open(new MessageSheet(app, messages, mine, hooks, mode), wide ? 'center' : 'bottom', undefined,
-      wide ? 'flex w-full max-w-[440px] flex-col overflow-hidden rounded-md3-xl bg-surface [animation:pop_200ms_cubic-bezier(.2,0,0,1)]'
-        : 'flex max-h-[90%] w-full flex-col rounded-t-md3-xl bg-surface pb-[env(safe-area-inset-bottom,0px)]');
+  static open(app: ChatApp, messages: Message[], mine: boolean, hooks: { changed: () => void; edit: (id: number) => void }, mode: 'menu' | 'delete' = 'menu', at?: Point): void {
+    // The question to delete is a dialog, never a menu at the pointer.
+    openMenu(app.layer, new MessageSheet(app, messages, mine, hooks, mode), mode === 'menu' ? at : undefined);
+  }
+
+  /** The files of messages that can be saved: stored, not deleted. */
+  static savable(messages: Message[]): FileInfo[] {
+    return messages.flatMap((m) => (m.deleted ? [] : (m.files ?? []).filter((f) => f.state === 'stored')));
   }
 
   /** Deletes messages, saying so; how many were deleted. */
@@ -255,6 +262,8 @@ export class MessageSheet extends Component {
     const rows: Html[] = [];
     if (this.mine && this.one && !this.one.deleted && this.one.text !== undefined) rows.push(html`<button class="${ROW}" data-act="edit">${Icon.of('pencil')}${t('Edit')}</button>`);
     if (this.one?.text) rows.push(html`<button class="${ROW}" data-act="copy">${Icon.of('copy')}${t('Copy')}</button>`);
+    const savable = MessageSheet.savable(this.messages).length;
+    if (savable) rows.push(html`<button class="${ROW}" data-act="download">${Icon.of('download')}${savable > 1 ? t('Download all {n}', { n: savable }) : t('Download')}</button>`);
     if (this.mine && this.messages.every((x) => !x.deleted)) rows.push(html`<button class="${ROW} text-error [&_.ic]:!text-error" data-act="delete">${Icon.of('trash')}${t('Delete')}</button>`);
     if (!rows.length) rows.push(html`<p class="px-5 py-3 text-sm text-on-surface-variant">${t('Only your own messages can be changed or deleted')}</p>`);
     return html`${head}<div class="flex flex-col py-2">${rows}</div>`;
@@ -348,7 +357,7 @@ export class ImageViewer extends Component {
           html`<button class="size-14 shrink-0 overflow-hidden rounded-md ${i === this.index ? 'ring-2 ring-white' : 'opacity-55'}" data-act="goto" data-v="${String(i)}" aria-label="${t('{i} of {total}', { i: i + 1, total: this.photos.length })}" ${Html.raw(i === this.index ? 'aria-current="true"' : '')}><img class="size-full object-cover" src="${x.file.url}" alt="" loading="lazy"></button>`)}</div>`
       : Html.empty;
     return html`<div class="flex items-center gap-2.5 pt-[calc(10px+env(safe-area-inset-top,0px))] pr-3 pb-2.5 pl-4"><div class="min-w-0 flex-1 text-[13px]"><b class="block truncate text-sm">${f.name}</b>${by}${many ? ` · ${t('{i} of {total}', { i: this.index + 1, total: this.photos.length })}` : ''}</div>
-      <a class="${look.iconBtnDark}" href="${f.url}" download="${f.name}" aria-label="${t('Download')}">${Icon.of('folder')}</a>${closeButton(look.iconBtnDark)}</div>
+      <a class="${look.iconBtnDark}" href="${f.url}" download="${f.name}" aria-label="${t('Download')}">${Icon.of('download')}</a>${closeButton(look.iconBtnDark)}</div>
       <div class="lb-stage relative grid min-h-0 flex-1 touch-pan-y place-items-center px-4 pb-3 select-none"><img class="max-h-full max-w-full rounded-md object-contain" src="${f.url}" alt="${f.name}" draggable="false">${nav}</div>${strip}`;
   }
 

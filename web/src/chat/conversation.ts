@@ -10,7 +10,7 @@ import type { ChatApp } from './app';
 import { Albums, type Item } from './album';
 import { pathOf } from './route';
 import { Composer } from './composer';
-import { look } from './look';
+import { download, look } from './look';
 import { DetailsSheet, ImageViewer, MessageSheet } from './sheets';
 import { Address, type Thread } from './store';
 import { MessageText } from './text';
@@ -92,6 +92,7 @@ export class ConversationView extends Component {
       img: (el) => this.openImage(Number(el.dataset['g']), Number(el.dataset['v'])),
       // The hover toolbar, as Discord's.
       'm-copy': (el) => void this.copyText(Number(el.dataset['v'])),
+      'm-download': (el) => void download(MessageSheet.savable(this.messagesOf(el.dataset['v'] ?? ''))),
       'm-edit': (el) => this.startEdit(Number(el.dataset['v'])),
       'm-delete': (el, e) => {
         const msgs = this.messagesOf(el.dataset['v'] ?? '');
@@ -149,7 +150,8 @@ export class ConversationView extends Component {
       const el = (e.target as Element).closest<HTMLElement>('[data-ids]');
       if (!el) return;
       e.preventDefault();
-      this.openSheet(el);
+      // A right click is a mouse's: the menu opens where it was clicked.
+      this.openSheet(el, { x: e.clientX, y: e.clientY });
     });
     // In the bubble being edited: Enter saves and Escape cancels, as in
     // Discord; on a phone Enter makes a new line and the button saves.
@@ -404,7 +406,9 @@ export class ConversationView extends Component {
     const one = item.messages.length === 1 ? m : undefined;
     const BTN = 'state-layer grid size-8 place-items-center rounded-md text-on-surface-variant [&_.ic]:size-[18px]';
     const ids = item.messages.map((x) => x.id).join(',');
+    const files = MessageSheet.savable(item.messages).length;
     const buttons = [
+      files ? html`<button class="${BTN}" data-act="m-download" data-v="${ids}" title="${files > 1 ? t('Download all {n}', { n: files }) : t('Download')}" aria-label="${files > 1 ? t('Download all {n}', { n: files }) : t('Download')}">${Icon.of('download')}</button>` : '',
       one?.text ? html`<button class="${BTN}" data-act="m-copy" data-v="${String(m.id)}" title="${t('Copy')}" aria-label="${t('Copy')}">${Icon.of('copy')}</button>` : '',
       mine && one && one.text !== undefined ? html`<button class="${BTN}" data-act="m-edit" data-v="${String(m.id)}" title="${t('Edit')}" aria-label="${t('Edit')}">${Icon.of('pencil')}</button>` : '',
       mine ? html`<button class="${BTN} [&_.ic]:text-error" data-act="m-delete" data-v="${ids}" title="${t('Delete')}" aria-label="${t('Delete')}">${Icon.of('trash')}</button>` : '',
@@ -466,10 +470,10 @@ export class ConversationView extends Component {
   }
 
   /** Opens what can be done with a bubble's messages. */
-  private openSheet(el: HTMLElement): void {
+  private openSheet(el: HTMLElement, at?: { x: number; y: number }): void {
     const ids = new Set((el.dataset['ids'] ?? '').split(',').map(Number));
     const messages = (this.thread?.messages ?? []).filter((m) => ids.has(m.id));
-    if (messages.length) MessageSheet.open(this.app, messages, el.dataset['mine'] === 'true', this.sheetHooks());
+    if (messages.length) MessageSheet.open(this.app, messages, el.dataset['mine'] === 'true', this.sheetHooks(), 'menu', at);
   }
 
   private cancelPress(): void {

@@ -1,3 +1,4 @@
+import { OpenTabs } from './tabs';
 import { ApiClient, Refused } from '@shared/api';
 import { html } from '@shared/html';
 import { t } from '@shared/i18n';
@@ -26,6 +27,8 @@ export class ChatApp {
   readonly layer: Layer;
   readonly layer2: Layer;
   readonly list: ConversationList;
+  /** The conversations open as tabs at the top of the list, kept in this browser. */
+  readonly tabs = new OpenTabs(ChatApp.storage());
   private view: ConversationView | null = null;
   private log: LogViewer | null = null;
   private readonly live: LiveStream;
@@ -53,6 +56,15 @@ export class ChatApp {
   }
 
   /** The conversation open now, if one is. */
+  /** This browser's storage, if it lets the page have it. */
+  private static storage(): Storage | null {
+    try {
+      return typeof localStorage === 'undefined' ? null : localStorage;
+    } catch {
+      return null;
+    }
+  }
+
   get currentAddress(): Address | null {
     return this.view?.address ?? null;
   }
@@ -126,7 +138,10 @@ export class ChatApp {
     this.layer.close();
     const place = placeOf(location.pathname);
     let view: ConversationView | null = null;
-    if (place.kind === 'conversation') view = new ConversationView(this, new Address(place.project, place.name));
+    if (place.kind === 'conversation') {
+      view = new ConversationView(this, new Address(place.project, place.name));
+      this.tabs.open(new Address(place.project, place.name).toString());
+    }
     else if (place.kind === 'new') view = new ConversationView(this, null, place.project);
     this.view = view;
     this.frame.dataset['pane'] = view ? 'chat' : 'list';

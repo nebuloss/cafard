@@ -6,6 +6,7 @@ import { Icon } from '@shared/icons';
 import { Toaster } from '@shared/toast';
 import { ui } from '@shared/ui';
 import type { ChatApp } from './app';
+import { openMenu, type Point } from './look';
 import { pathOf } from './route';
 import { Address } from './store';
 import type { Conversation } from './types';
@@ -47,12 +48,9 @@ export class ConversationSheet extends Component {
     });
   }
 
-  /** From the bottom on a phone, a small dialog on a desktop. */
-  static open(app: ChatApp, project: string, c: Conversation): void {
-    const wide = matchMedia('(min-width: 640px)').matches;
-    app.layer.open(new ConversationSheet(app, project, c), wide ? 'center' : 'bottom', undefined,
-      wide ? 'flex w-full max-w-[420px] flex-col overflow-hidden rounded-md3-xl bg-surface [animation:pop_200ms_cubic-bezier(.2,0,0,1)]'
-        : 'flex max-h-[90%] w-full flex-col rounded-t-md3-xl bg-surface pb-[env(safe-area-inset-bottom,0px)]');
+  /** At the pointer with a mouse, from the bottom on a phone. */
+  static open(app: ChatApp, project: string, c: Conversation, at?: Point): void {
+    openMenu(app.layer, new ConversationSheet(app, project, c), at);
   }
 
   /** Whether the server would let me delete it: access.CanDeleteConversation. */
