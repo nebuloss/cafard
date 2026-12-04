@@ -170,7 +170,11 @@ func (s *Service) Inbox(ctx context.Context, who access.Who, p store.Project) ([
 		if ri, rj := rank(out[i].Reason), rank(out[j].Reason); ri != rj {
 			return ri < rj
 		}
-		return out[i].By.CreatedAt.After(out[j].By.CreatedAt)
+		// Two messages in the same millisecond: the later id is the newer.
+		if !out[i].By.CreatedAt.Equal(out[j].By.CreatedAt) {
+			return out[i].By.CreatedAt.After(out[j].By.CreatedAt)
+		}
+		return out[i].By.ID > out[j].By.ID
 	})
 	return out, nil
 }

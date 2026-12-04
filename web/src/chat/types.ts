@@ -21,6 +21,8 @@ export interface Project {
 
 export interface Conversation {
   id: number;
+  /** The chat's lasting link to it: /c/<uid>. */
+  uid: string;
   address: string;
   name: string;
   title: string;

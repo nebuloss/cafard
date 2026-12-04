@@ -146,7 +146,7 @@ func validProjectName(name string) error {
 // paths at once.
 var reservedProject = map[string]bool{
 	"api": true, "join": true, "mcp": true, "u": true, "healthz": true, "assets": true,
-	"new": true, "admin": true,
+	"new": true, "admin": true, "c": true,
 }
 
 // active refuses an identity that cannot act at all.

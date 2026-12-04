@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -15,6 +17,12 @@ import (
 type Conversation struct {
 	ID        int64
 	ProjectID int64
+	// UID is the chat's link to it: random and fixed, where its address
+	// (project/name) changes when it moves to another project.
+	UID string
+	// Position is its place in its project's list, smallest first, the
+	// same for every member.
+	Position  int64
 	Name      string
 	Title     string
 	CreatedAt time.Time
@@ -86,9 +94,7 @@ type NewFile struct {
 // EnsureConversation returns the conversation called name in a project,
 // creating it with title if it does not exist. created says which.
 func (s *Store) EnsureConversation(ctx context.Context, projectID int64, name, title string, by int64) (c Conversation, created bool, err error) {
-	res, err := s.db.ExecContext(ctx, `INSERT INTO conversations (project_id, name, title, created_by, created_at)
-		VALUES (?, ?, ?, ?, ?) ON CONFLICT (project_id, name) DO NOTHING`,
-		projectID, name, title, by, s.now().UnixMilli())
+	res, err := s.insertConversation(ctx, projectID, name, title, by, ` ON CONFLICT (project_id, name) DO NOTHING`)
 	if err != nil {
 		return Conversation{}, false, fmt.Errorf("create conversation %s: %w", name, err)
 	}
@@ -100,13 +106,38 @@ func (s *Store) EnsureConversation(ctx context.Context, projectID int64, name, t
 	return c, n > 0, err
 }
 
-const conversationCols = `id, project_id, name, title, created_at, closed_at`
+// insertConversation adds a conversation at the top of its project's list,
+// with a new uid. A uid already taken (one chance in four billion per
+// conversation) is drawn again.
+func (s *Store) insertConversation(ctx context.Context, projectID int64, name, title string, by int64, onConflict string) (sql.Result, error) {
+	for try := 0; ; try++ {
+		res, err := s.db.ExecContext(ctx, `INSERT INTO conversations (project_id, name, title, created_by, created_at, uid, position)
+			VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MIN(position), 1) - 1 FROM conversations WHERE project_id = ?))`+onConflict,
+			projectID, name, title, by, s.now().UnixMilli(), newUID(), projectID)
+		if err != nil && try < 3 && strings.Contains(err.Error(), "conversations.uid") {
+			continue
+		}
+		return res, err
+	}
+}
+
+// newUID is a conversation's uid: 8 hex digits, as the migration that
+// gave the first ones made them.
+func newUID() string {
+	var b [4]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err) // crypto/rand does not fail on Linux, macOS or Windows
+	}
+	return hex.EncodeToString(b[:])
+}
+
+const conversationCols = `id, project_id, uid, position, name, title, created_at, closed_at`
 
 func scanConversation(r scanner) (Conversation, error) {
 	var c Conversation
 	var created int64
 	var closed sql.NullInt64
-	err := r.Scan(&c.ID, &c.ProjectID, &c.Name, &c.Title, &created, &closed)
+	err := r.Scan(&c.ID, &c.ProjectID, &c.UID, &c.Position, &c.Name, &c.Title, &created, &closed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Conversation{}, ErrNotFound
 	}
@@ -120,11 +151,16 @@ func (s *Store) ConversationByName(ctx context.Context, projectID int64, name st
 		WHERE project_id = ? AND name = ?`, projectID, name))
 }
 
+// ConversationByUID finds a conversation by its uid, wherever it is.
+func (s *Store) ConversationByUID(ctx context.Context, uid string) (Conversation, error) {
+	return scanConversation(s.db.QueryRowContext(ctx, `SELECT `+conversationCols+` FROM conversations WHERE uid = ?`, uid))
+}
+
 func (s *Store) Conversation(ctx context.Context, id int64) (Conversation, error) {
 	return scanConversation(s.db.QueryRowContext(ctx, `SELECT `+conversationCols+` FROM conversations WHERE id = ?`, id))
 }
 
-// Conversations lists a project's conversations, most recently active first.
+// Conversations lists a project's conversations in their order (Position).
 func (s *Store) Conversations(ctx context.Context, projectID int64) ([]Conversation, error) {
 	// The last message's author, text and files come from correlated
 	// subqueries on messages_by_conversation: a project lists tens of
@@ -137,7 +173,7 @@ func (s *Store) Conversations(ctx context.Context, projectID int64) ([]Conversat
 		EXISTS (SELECT 1 FROM files f JOIN messages fm ON fm.id = f.message_id WHERE fm.conversation_id = c.id AND f.state = 'live'),
 		(SELECT i.name FROM messages sm JOIN identities i ON i.id = sm.author_id WHERE sm.conversation_id = c.id ORDER BY sm.id LIMIT 1)
 		FROM conversations c LEFT JOIN messages m ON m.conversation_id = c.id
-		WHERE c.project_id = ? GROUP BY c.id ORDER BY COALESCE(MAX(m.created_at), c.created_at) DESC, c.id DESC`, projectID)
+		WHERE c.project_id = ? GROUP BY c.id ORDER BY c.position, c.id DESC`, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +184,7 @@ func (s *Store) Conversations(ctx context.Context, projectID int64) ([]Conversat
 		var created int64
 		var closed, last sql.NullInt64
 		var author, text, starter sql.NullString
-		if err := rows.Scan(&c.ID, &c.ProjectID, &c.Name, &c.Title, &created, &closed, &c.Messages, &last,
+		if err := rows.Scan(&c.ID, &c.ProjectID, &c.UID, &c.Position, &c.Name, &c.Title, &created, &closed, &c.Messages, &last,
 			&author, &text, &c.LastFiles, &c.Live, &starter); err != nil {
 			return nil, err
 		}

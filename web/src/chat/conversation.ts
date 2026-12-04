@@ -568,7 +568,7 @@ export class ConversationView extends Component {
       const address = await this.app.store.sender.send(this.project, this.address?.name ?? null, text, files, this.address ? undefined : this.newTitle);
       if (!this.address) {
         await this.app.store.loadConversations(this.project);
-        this.app.go(pathOf({ kind: 'conversation', project: address.project, name: address.name }));
+        this.app.go(this.app.pathTo(address));
         return;
       }
       await this.refresh();

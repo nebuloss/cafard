@@ -192,6 +192,74 @@ func (s *Service) UpdateConversation(ctx context.Context, who access.Who, projec
 	return s.st.Conversation(ctx, c.ID)
 }
 
+// PlaceConversation puts a conversation just before another in its
+// project's list, or at its end when before is "".
+func (s *Service) PlaceConversation(ctx context.Context, who access.Who, project, conversation, before string) error {
+	p, err := s.project(ctx, project)
+	if err != nil {
+		return err
+	}
+	if err := s.acc.CanArrangeConversations(ctx, who, p); err != nil {
+		return err
+	}
+	c, err := s.st.ConversationByName(ctx, p.ID, conversation)
+	if err != nil {
+		return access.Refuse(access.NotFound, "No conversation %q in %s.", conversation, p.Name)
+	}
+	var beforeID int64
+	if before != "" {
+		b, err := s.st.ConversationByName(ctx, p.ID, before)
+		if err != nil {
+			return access.Refuse(access.NotFound, "No conversation %q in %s.", before, p.Name)
+		}
+		beforeID = b.ID
+	}
+	if c.ID == beforeID {
+		return nil
+	}
+	return s.st.PlaceConversation(ctx, c.ID, beforeID)
+}
+
+// MoveConversation moves a conversation to another project, at the top of
+// its list, and returns it there. It keeps its name unless the project has
+// one by that name, then takes the first of name-2, name-3… that is free.
+func (s *Service) MoveConversation(ctx context.Context, who access.Who, project, conversation, to string) (store.Conversation, store.Project, error) {
+	from, err := s.project(ctx, project)
+	if err != nil {
+		return store.Conversation{}, store.Project{}, err
+	}
+	dest, err := s.project(ctx, to)
+	if err != nil {
+		return store.Conversation{}, store.Project{}, err
+	}
+	if err := s.acc.CanMoveConversation(ctx, who, from, dest); err != nil {
+		return store.Conversation{}, store.Project{}, err
+	}
+	c, err := s.st.ConversationByName(ctx, from.ID, conversation)
+	if err != nil {
+		return store.Conversation{}, store.Project{}, access.Refuse(access.NotFound, "No conversation %q in %s.", conversation, from.Name)
+	}
+	for i := 1; ; i++ {
+		name := c.Name
+		if i > 1 {
+			name = fmt.Sprintf("%s-%d", c.Name, i)
+		}
+		if _, err := s.st.ConversationByName(ctx, dest.ID, name); err == nil {
+			continue
+		}
+		err := s.st.MoveConversation(ctx, c.ID, dest.ID, name, store.AuditEntry{Actor: who.Name,
+			Action: "moved the conversation " + from.Name + "/" + c.Name + " to", Target: dest.Name + "/" + name, Origin: who.Origin})
+		if errors.Is(err, store.ErrExists) && i < 100 {
+			continue // taken in between
+		}
+		if err != nil {
+			return store.Conversation{}, store.Project{}, err
+		}
+		moved, err := s.st.Conversation(ctx, c.ID)
+		return moved, dest, err
+	}
+}
+
 // DeleteConversation deletes a conversation, its messages and its files.
 // The audit log keeps that it was there.
 func (s *Service) DeleteConversation(ctx context.Context, who access.Who, project, conversation string) error {

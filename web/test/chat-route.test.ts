@@ -10,10 +10,12 @@ describe('chat paths', () => {
     expect(placeOf('/')).toEqual({ kind: 'list' });
     expect(placeOf('/be98')).toEqual({ kind: 'list' });
     expect(placeOf('/a/b/c')).toEqual({ kind: 'list' });
+    expect(placeOf('/c/3f9a0c1e')).toEqual({ kind: 'c', uid: '3f9a0c1e' });
+    expect(placeOf('/c')).toEqual({ kind: 'list' });
   });
 
   it('writes paths that read back', () => {
-    for (const p of ['/', '/new', '/new/be98', '/be98/wifi-drops']) expect(pathOf(placeOf(p))).toBe(p);
+    for (const p of ['/', '/new', '/new/be98', '/be98/wifi-drops', '/c/3f9a0c1e']) expect(pathOf(placeOf(p))).toBe(p);
     expect(pathOf({ kind: 'conversation', project: 'be98', name: 'a b' })).toBe('/be98/a%20b');
     expect(placeOf('/be98/a%20b')).toEqual({ kind: 'conversation', project: 'be98', name: 'a b' });
   });

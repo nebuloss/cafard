@@ -170,13 +170,32 @@ func (a *API) updateConversation(w http.ResponseWriter, r *http.Request, who acc
 	var in struct {
 		Title  *string `json:"title"`
 		Closed *bool   `json:"closed"`
+		// Before puts it just before that conversation in its project's
+		// list; "" puts it at the end.
+		Before *string `json:"before"`
+		// Project moves it to that project, at the top of the list.
+		Project *string `json:"project"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		a.fail(w, r, err)
 		return
 	}
-	project := r.PathValue("project")
-	c, err := a.chat.UpdateConversation(r.Context(), who, project, r.PathValue("conversation"), in.Title, in.Closed)
+	project, name := r.PathValue("project"), r.PathValue("conversation")
+	if in.Before != nil {
+		if err := a.chat.PlaceConversation(r.Context(), who, project, name, *in.Before); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+	}
+	if in.Project != nil {
+		moved, dest, err := a.chat.MoveConversation(r.Context(), who, project, name, *in.Project)
+		if err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		project, name = dest.Name, moved.Name
+	}
+	c, err := a.chat.UpdateConversation(r.Context(), who, project, name, in.Title, in.Closed)
 	if err != nil {
 		a.fail(w, r, err)
 		return

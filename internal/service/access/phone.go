@@ -113,6 +113,37 @@ func (s *Service) CanDeleteConversation(ctx context.Context, who Who, starterID 
 	return refuse(NotAllowed, "Only the person who started a conversation, or an admin, can delete it. Close it instead.")
 }
 
+// CanArrangeConversations is whether who may put p's conversations in
+// order: a person in p. The order is everyone's, as a chat app's channels
+// are; an agent does not rearrange what people find where.
+func (s *Service) CanArrangeConversations(ctx context.Context, who Who, p store.Project) error {
+	if err := s.CanPost(ctx, who, p); err != nil {
+		return err
+	}
+	if who.Kind != store.Person {
+		return refuse(NotAllowed, "Only people put conversations in order.")
+	}
+	return nil
+}
+
+// CanMoveConversation is whether who may move a conversation from one
+// project to another: a person in both. Moving changes who can read it,
+// those of from no longer and those of to from then on, so it takes what
+// adding a member takes, a person (rule 3), and in both projects: no one
+// moves words into a project they cannot read, or out of one they are not in.
+func (s *Service) CanMoveConversation(ctx context.Context, who Who, from, to store.Project) error {
+	if err := s.CanPost(ctx, who, from); err != nil {
+		return err
+	}
+	if who.Kind != store.Person {
+		return refuse(NotAllowed, "Only people move conversations between projects: it changes who can read them.")
+	}
+	if from.ID == to.ID {
+		return refuse(BadValue, "The conversation is already in %s.", to.Name)
+	}
+	return s.CanPost(ctx, who, to)
+}
+
 func (s *Service) CanDeleteFile(ctx context.Context, who Who, authorID int64) error {
 	if err := active(who.Identity); err != nil {
 		return err

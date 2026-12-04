@@ -1,10 +1,12 @@
 /**
- * The chat app's paths. A conversation is its address, as in the API and in
- * curl's: /be98/wifi-drops. So a link to a conversation is one to copy, and
- * Back goes where it went.
+ * The chat app's paths. A conversation is its uid, /c/3f9a0c1e: its address
+ * (/be98/wifi-drops, as in the API and curl's) changes when it moves to
+ * another project, and a link to it must not. An address still opens it,
+ * and the app puts the uid's path in its place.
  *
  *   /                      the conversations
- *   /<project>/<name>      one conversation
+ *   /c/<uid>               one conversation
+ *   /<project>/<name>      one conversation, by its address
  *   /new                   a new conversation, its project to choose
  *   /new/<project>         a new conversation in that project
  *
@@ -16,6 +18,7 @@
 
 export type ChatPlace =
   | { kind: 'list' }
+  | { kind: 'c'; uid: string }
   | { kind: 'conversation'; project: string; name: string }
   | { kind: 'new'; project?: string };
 
@@ -37,6 +40,7 @@ export function placeOf(pathname: string): ChatPlace {
   const [a, b, c] = segments(pathname);
   if (a === undefined || c !== undefined) return { kind: 'list' };
   if (a === 'new') return b === undefined ? { kind: 'new' } : { kind: 'new', project: b };
+  if (a === 'c') return b === undefined ? { kind: 'list' } : { kind: 'c', uid: b };
   if (b === undefined) return { kind: 'list' };
   return { kind: 'conversation', project: a, name: b };
 }
@@ -48,6 +52,8 @@ export function pathOf(place: ChatPlace): string {
       return '/';
     case 'new':
       return place.project ? `/new/${encodeURIComponent(place.project)}` : '/new';
+    case 'c':
+      return `/c/${encodeURIComponent(place.uid)}`;
     case 'conversation':
       return `/${encodeURIComponent(place.project)}/${encodeURIComponent(place.name)}`;
   }

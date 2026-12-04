@@ -48,7 +48,7 @@ export class ConversationList extends Component {
       },
       open: (el) => {
         const a = Address.parse(el.dataset['v'] ?? '');
-        if (a) this.app.go(pathOf({ kind: 'conversation', project: a.project, name: a.name }));
+        if (a) this.app.go(this.app.pathTo(a));
       },
     };
     // A long press on a row opens its menu, as the ⋯ does with a mouse; a
@@ -73,12 +73,86 @@ export class ConversationList extends Component {
       e.preventDefault();
       this.openMenu(row.dataset['v'] ?? '', { x: e.clientX, y: e.clientY });
     });
+    this.dragging();
     this.root.addEventListener('input', (e) => {
       const el = e.target as HTMLInputElement;
       if (el.classList.contains('list-q')) {
         this.query = el.value.trim().toLowerCase();
         this.drawRows();
       }
+    });
+  }
+
+  /**
+   * A person drags a conversation to put it in order, a line showing where
+   * it goes, or onto another project (its heading, or one of its rows) to
+   * move it there, after asking. The order is everyone's (access).
+   */
+  private dragging(): void {
+    let dragged: Address | null = null;
+    const clear = () => this.root.querySelectorAll('[data-drop]').forEach((el) => el.removeAttribute('data-drop'));
+    // Where a drop at e goes: before or after a row of the same project, or
+    // into another project.
+    const target = (e: DragEvent): { el: HTMLElement; mode: 'before' | 'after' | 'into'; project: string; name?: string } | null => {
+      if (!dragged) return null;
+      const el = e.target as Element;
+      const row = el.closest<HTMLElement>('[data-act=open]');
+      const head = el.closest<HTMLElement>('[data-proj]');
+      if (row) {
+        const a = Address.parse(row.dataset['v'] ?? '');
+        if (!a || !ConversationSheet.targets(this.app, '').includes(a.project)) return null;
+        if (a.project !== dragged.project) {
+          const h = this.root.querySelector<HTMLElement>(`[data-proj="${CSS.escape(a.project)}"]`);
+          return h ? { el: h, mode: 'into', project: a.project } : null;
+        }
+        if (a.name === dragged.name) return null;
+        const r = row.getBoundingClientRect();
+        return { el: row, mode: e.clientY > r.top + r.height / 2 ? 'after' : 'before', project: a.project, name: a.name };
+      }
+      if (head?.dataset['proj'] && head.dataset['proj'] !== dragged.project) return { el: head, mode: 'into', project: head.dataset['proj'] ?? '' };
+      return null;
+    };
+    this.root.addEventListener('dragstart', (e) => {
+      const row = (e.target as Element).closest<HTMLElement>('[data-act=open][draggable=true]');
+      if (!row || !e.dataTransfer) return;
+      dragged = Address.parse(row.dataset['v'] ?? '');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', row.dataset['v'] ?? '');
+      row.classList.add('opacity-50');
+    });
+    this.root.addEventListener('dragover', (e) => {
+      const to = target(e);
+      clear();
+      if (!to) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      to.el.dataset['drop'] = to.mode;
+    });
+    this.root.addEventListener('drop', (e) => {
+      const to = target(e);
+      clear();
+      const from = dragged;
+      dragged = null;
+      if (!to || !from) return;
+      e.preventDefault();
+      const c = this.app.store.conversation(from);
+      if (!c) return;
+      if (to.mode === 'into') {
+        ConversationSheet.move(this.app, from.project, c, to.project);
+        return;
+      }
+      // After a row is before the one that follows it, leaving out the one dragged.
+      let before = to.name ?? '';
+      if (to.mode === 'after') {
+        const rest = (this.app.store.conversations.get(to.project) ?? []).filter((x) => x.name !== from.name);
+        before = rest[rest.findIndex((x) => x.name === to.name) + 1]?.name ?? '';
+      }
+      void ConversationSheet.place(this.app, from.project, from.name, before);
+    });
+    this.root.addEventListener('dragend', () => {
+      dragged = null;
+      clear();
+      this.root.querySelectorAll('.opacity-50').forEach((el) => el.classList.remove('opacity-50'));
     });
   }
 
@@ -104,12 +178,12 @@ export class ConversationList extends Component {
     this.app.tabBar.render();
     const groups: Html[] = [];
     for (const p of this.app.store.projects) {
+      // In the server's order, which people set by dragging: the same for everyone.
       const cs = (this.app.store.conversations.get(p.name) ?? [])
-        .filter((c) => !this.query || c.title.toLowerCase().includes(this.query) || (c.last?.text ?? '').toLowerCase().includes(this.query))
-        .sort((a, b) => Number(!!a.closed) - Number(!!b.closed) || (b.last_at ?? '').localeCompare(a.last_at ?? ''));
+        .filter((c) => !this.query || c.title.toLowerCase().includes(this.query) || (c.last?.text ?? '').toLowerCase().includes(this.query));
       if (!cs.length && this.query) continue;
       const add = p.archived ? '' : html`<button class="state-layer -my-1.5 grid size-7 place-items-center rounded-full text-on-surface-variant [&_.ic]:size-4" data-act="new-in" data-v="${p.name}" aria-label="${t('New conversation in {project}', { project: p.name })}" title="${t('New conversation in {project}', { project: p.name })}">${Icon.of('plus')}</button>`;
-      groups.push(html`<div class="${look.sec} flex items-center justify-between gap-2 pr-3"><span class="truncate">${p.archived ? t('{project} · archived', { project: p.name }) : p.name}</span>${add}</div>`);
+      groups.push(html`<div class="${look.sec} flex items-center justify-between gap-2 pr-3 data-[drop=into]:bg-primary-container data-[drop=into]:text-on-primary-container" data-proj="${p.archived ? '' : p.name}"><span class="truncate">${p.archived ? t('{project} · archived', { project: p.name }) : p.name}</span>${add}</div>`);
       if (!cs.length) groups.push(html`<p class="pt-0.5 pr-4 pb-2.5 pl-[68px] text-[13px] text-on-surface-variant">${t('No conversation yet.')}</p>`);
       for (const c of cs) groups.push(this.row(p.name, c, c.address === current));
     }
@@ -152,7 +226,10 @@ export class ConversationList extends Component {
     // With a mouse the row keeps a column on its right for its ⋮, so the
     // ⋮ never covers the time or the count.
     const archived = this.app.store.projects.find((p) => p.name === project)?.archived;
-    const button = html`<button class="pointer-coarse:select-none [-webkit-touch-callout:none] flex w-full items-center gap-3 py-[9px] pl-4 text-left ${archived ? 'pr-4' : 'pr-4 pointer-fine:pr-9'} ${row}" data-act="open" data-v="${c.address}" aria-current="${String(selected)}">${Avatar.project(project)}
+    // A person with a mouse drags a row to put it in order or move it; a
+    // touch screen keeps its long press for the menu, which has Move to.
+    const drag = !archived && ConversationSheet.canArrange(this.app) && matchMedia('(pointer: fine)').matches;
+    const button = html`<button class="pointer-coarse:select-none [-webkit-touch-callout:none] flex w-full items-center gap-3 py-[9px] pl-4 text-left data-[drop=after]:shadow-[inset_0_-2px_0_var(--color-primary)] data-[drop=before]:shadow-[inset_0_2px_0_var(--color-primary)] ${archived ? 'pr-4' : 'pr-4 pointer-fine:pr-9'} ${row}" draggable="${String(drag)}" data-act="open" data-v="${c.address}" aria-current="${String(selected)}">${Avatar.project(project)}
       <span class="min-w-0 flex-1"><span class="flex items-baseline gap-2"><span class="min-w-0 flex-1 truncate ${c.closed ? 'font-medium opacity-70' : unread ? 'font-bold' : 'font-medium'}">${c.title}</span><span class="shrink-0 text-xs tabular-nums ${dim}">${listTime(c.last_at)}</span></span>
       <span class="mt-0.5 flex items-center gap-1.5"><span class="min-w-0 flex-1 truncate text-[13px] ${unread ? 'font-medium text-on-surface' : dim}">${preview}</span>${tag}</span></span></button>`;
     // The ⋮ a mouse finds on a row: the row's menu. A touch screen opens the

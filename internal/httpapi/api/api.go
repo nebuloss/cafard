@@ -21,9 +21,9 @@
 //	PUT    /api/v1/send/{project}/{conversation}/{name} a file; `curl -T`; ?message=ID adds it to your message
 //	POST   /api/v1/send/{project}/{conversation}        text; `curl --data-binary`
 //	GET    /api/v1/projects                             my projects
-//	GET    /api/v1/projects/{project}/conversations     a project's conversations, with my unread counts
+//	GET    /api/v1/projects/{project}/conversations     a project's conversations in their order, with my unread counts
 //	POST   /api/v1/projects/{project}/conversations     {text, title?}: start one from its first message
-//	PATCH  /api/v1/projects/{project}/conversations/{conversation}  {title?, closed?}
+//	PATCH  /api/v1/projects/{project}/conversations/{conversation}  {title?, closed?, before?, project?}: before puts it in order, project moves it (people)
 //	DELETE /api/v1/projects/{project}/conversations/{conversation}  its starter or an admin, people only
 //	GET    /api/v1/projects/{project}/conversations/{conversation}/messages
 //	GET    /api/v1/projects/{project}/members
@@ -275,7 +275,9 @@ func message(m store.Message) messageJSON {
 }
 
 type conversationJSON struct {
-	ID       int64  `json:"id"`
+	ID int64 `json:"id"`
+	// UID is the chat's link to it, /c/<uid>, which survives a move.
+	UID      string `json:"uid"`
 	Address  string `json:"address"`
 	Name     string `json:"name"`
 	Title    string `json:"title"`
@@ -303,7 +305,7 @@ type lastJSON struct {
 }
 
 func conversation(project string, c store.Conversation) conversationJSON {
-	j := conversationJSON{ID: c.ID, Address: project + "/" + c.Name, Name: c.Name, Title: c.Title, Messages: c.Messages,
+	j := conversationJSON{ID: c.ID, UID: c.UID, Address: project + "/" + c.Name, Name: c.Name, Title: c.Title, Messages: c.Messages,
 		Closed: c.ClosedAt != nil, Live: c.Live, StartedBy: c.StartedBy}
 	if c.LastAt != nil {
 		t := c.LastAt.UTC()

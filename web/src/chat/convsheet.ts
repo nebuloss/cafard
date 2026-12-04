@@ -38,6 +38,10 @@ export class ConversationSheet extends Component {
       'rename-save': () => void this.saveTitle(),
       'toggle-closed': () => void this.toggleClosed(),
       delete: () => this.askDelete(),
+      'move-to': (el) => {
+        this.app.layer.close();
+        ConversationSheet.move(this.app, this.project, this.c, el.dataset['v'] ?? '');
+      },
     };
     this.root.addEventListener('keydown', (e) => {
       if (!(e.target as Element).classList.contains('conv-title')) return;
@@ -51,6 +55,44 @@ export class ConversationSheet extends Component {
   /** At the pointer with a mouse, from the bottom on a phone. */
   static open(app: ChatApp, project: string, c: Conversation, at?: Point): void {
     openMenu(app.layer, new ConversationSheet(app, project, c), at);
+  }
+
+  /** Whether I may put conversations in order and move them: a person (access). */
+  static canArrange(app: ChatApp): boolean {
+    return app.store.me?.kind === 'person';
+  }
+
+  /** The projects a conversation of project can move to: the others I am in, not archived. */
+  static targets(app: ChatApp, project: string): string[] {
+    return app.store.projects.filter((p) => p.name !== project && !p.archived).map((p) => p.name);
+  }
+
+  /**
+   * Moves a conversation to another project, after asking: who can read it
+   * changes. Its uid stays, so a link, a tab and the open view follow it.
+   */
+  static move(app: ChatApp, project: string, c: Conversation, to: string): void {
+    ConfirmDialog.open(app.layer2, {
+      title: t('Move to {project}?', { project: to }),
+      body: t('Its messages and files go with it: the members of {to} can read it, and those of {from} no longer can.', { to, from: project }),
+      action: t('Move'),
+      run: async () => {
+        const path = `/projects/${encodeURIComponent(project)}/conversations/${encodeURIComponent(c.name)}`;
+        const r = await app.attempt(() => app.store.api.patch(path, { project: to }), t('Moved to {project}.', { project: to }));
+        if (r === null) return;
+        await app.attempt(() => Promise.all([app.store.loadConversations(project), app.store.loadConversations(to)]));
+        // The open view reads by address, which changed: open it again by uid.
+        if (app.currentAddress?.toString() === `${project}/${c.name}`) app.replace(`/c/${encodeURIComponent(c.uid)}`);
+        else app.list.drawRows();
+      },
+    });
+  }
+
+  /** Puts a conversation just before another in its project's list, or last when before is ''. */
+  static async place(app: ChatApp, project: string, name: string, before: string): Promise<void> {
+    const path = `/projects/${encodeURIComponent(project)}/conversations/${encodeURIComponent(name)}`;
+    if ((await app.attempt(() => app.store.api.patch(path, { before }))) === null) return;
+    await app.refreshProject(project);
   }
 
   /** Whether the server would let me delete it: access.CanDeleteConversation. */
@@ -75,7 +117,15 @@ export class ConversationSheet extends Component {
       <button class="${ROW}" data-act="rename">${Icon.of('pencil')}${t('Rename')}</button>
       <button class="${ROW}" data-act="toggle-closed">${Icon.of(this.c.closed ? 'read' : 'lock')}${this.c.closed ? t('Reopen conversation') : t('Close conversation')}</button>
       ${ConversationSheet.canDelete(this.app, this.c) ? html`<button class="${ROW} text-error [&_.ic]:!text-error" data-act="delete">${Icon.of('trash')}${t('Delete conversation')}</button>` : ''}
-    </div>`;
+    </div>${this.moveRows(ROW)}`;
+  }
+
+  /** The other projects it can go to, under the menu. */
+  private moveRows(row: string): Html {
+    const to = ConversationSheet.canArrange(this.app) ? ConversationSheet.targets(this.app, this.project) : [];
+    if (!to.length) return Html.empty;
+    return html`<div class="border-t border-outline-variant/60 pb-2"><div class="px-5 pt-3 pb-1 text-xs font-semibold text-on-surface-variant">${t('Move to')}</div>
+      ${Html.join(to.map((p) => html`<button class="${row}" data-act="move-to" data-v="${p}">${Icon.of('folder')}${p}</button>`))}</div>`;
   }
 
   protected override afterRender(): void {

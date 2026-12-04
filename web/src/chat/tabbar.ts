@@ -7,7 +7,6 @@ import { Avatar } from '@shared/widgets';
 import type { ChatApp } from './app';
 import { MembersPanel } from './memberspanel';
 import { pathOf } from './route';
-import { Address } from './store';
 
 /**
  * TabBar is the open conversations as a browser's tabs, across the top of
@@ -94,17 +93,15 @@ export class TabBar extends Component {
     const store = this.app.store;
     // A tab whose conversation went (deleted, or its project left) goes too,
     // once its project's list is known.
-    this.app.tabs.keep((addr) => {
-      const a = Address.parse(addr);
-      if (!a || !store.projects.some((p) => p.name === a.project)) return !store.projects.length;
-      return !store.conversations.has(a.project) || !!store.conversation(a);
-    });
-    const current = this.app.currentAddress?.toString();
+    // Tabs are uids, so one follows its conversation to another project.
+    this.app.tabs.keep((uid) => !store.projects.length || !!store.byUid(uid));
+    const current = this.app.currentUid;
     const tabs = this.app.tabs.all.map((addr) => {
-      const a = Address.parse(addr);
-      const c = a ? store.conversation(a) : undefined;
+      const found = store.byUid(addr);
+      const c = found?.c;
+      const a = found ? { project: found.project } : null;
       const on = addr === current;
-      const title = c?.title ?? a?.name ?? addr;
+      const title = c?.title ?? addr;
       const unread = !on && !!c?.unread;
       return html`<div class="group/tab relative -mb-px flex h-9 w-[200px] min-w-[110px] shrink items-center rounded-t-lg border border-b-0 data-[drop=after]:shadow-[inset_-2px_0_0_var(--color-primary)] data-[drop=before]:shadow-[inset_2px_0_0_var(--color-primary)] ${on ? 'border-outline-variant bg-surface-lowest text-on-surface' : 'border-transparent text-on-surface-variant hover:bg-surface-high'}" role="tab" aria-selected="${String(on)}" data-v="${addr}" draggable="true">
         <button class="flex h-full min-w-0 flex-1 items-center gap-1.5 pr-1 pl-3 text-left text-[13px] ${on || unread ? 'font-semibold' : 'font-medium'}" data-act="tab-open" data-v="${addr}" title="${a ? `${title} · ${a.project}` : title}">${c?.closed ? html`<span class="shrink-0 [&_.ic]:size-3.5" title="${t('closed')}">${Icon.of('lock')}</span>` : ''}<span class="min-w-0 truncate">${title}</span>${unread ? html`<span class="size-2 shrink-0 rounded-full bg-primary"></span>` : ''}</button>
@@ -137,14 +134,13 @@ export class TabBar extends Component {
     this.root.classList.toggle('!hidden', !this.app.tabs.all.length && !this.app.currentAddress);
   }
 
-  private goTo(addr: string | null): void {
-    const a = addr ? Address.parse(addr) : null;
-    this.app.go(a ? pathOf({ kind: 'conversation', project: a.project, name: a.name }) : pathOf({ kind: 'list' }));
+  private goTo(uid: string | null): void {
+    this.app.go(uid ? pathOf({ kind: 'c', uid }) : pathOf({ kind: 'list' }));
   }
 
-  private close(addr: string): void {
-    const next = this.app.tabs.close(addr);
-    if (addr === this.app.currentAddress?.toString()) this.goTo(next);
+  private close(uid: string): void {
+    const next = this.app.tabs.close(uid);
+    if (uid === this.app.currentUid) this.goTo(next);
     else this.render();
   }
 }

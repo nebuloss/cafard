@@ -14,8 +14,7 @@ import (
 // EnsureConversation, it never returns one that was there, so the chat app
 // starting a conversation from its first message cannot land in another's.
 func (s *Store) CreateConversation(ctx context.Context, projectID int64, name, title string, by int64) (Conversation, error) {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO conversations (project_id, name, title, created_by, created_at) VALUES (?, ?, ?, ?, ?)`,
-		projectID, name, title, by, s.now().UnixMilli())
+	_, err := s.insertConversation(ctx, projectID, name, title, by, "")
 	if isUnique(err) {
 		return Conversation{}, ErrExists
 	}
@@ -27,6 +26,88 @@ func (s *Store) CreateConversation(ctx context.Context, projectID int64, name, t
 		s.publish(live.ProjectKey(projectID))
 	}
 	return c, err
+}
+
+// PlaceConversation moves a conversation in its project's list to just
+// before another, or to the end when before is 0, and numbers the list
+// again from 0: a list is tens of rows, and whole numbers keep it plain.
+func (s *Store) PlaceConversation(ctx context.Context, id, before int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var projectID int64
+	if err := tx.QueryRowContext(ctx, `SELECT project_id FROM conversations WHERE id = ?`, id).Scan(&projectID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM conversations WHERE project_id = ? AND id != ? ORDER BY position, id DESC`, projectID, id)
+	if err != nil {
+		return err
+	}
+	var order []int64
+	placed := before == 0
+	for rows.Next() {
+		var x int64
+		if err := rows.Scan(&x); err != nil {
+			rows.Close()
+			return err
+		}
+		if x == before {
+			order = append(order, id)
+			placed = true
+		}
+		order = append(order, x)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if !placed {
+		return ErrNotFound // before is not in the same project
+	}
+	if before == 0 {
+		order = append(order, id)
+	}
+	for i, x := range order {
+		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET position = ? WHERE id = ?`, i, x); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.publish(live.ProjectKey(projectID))
+	return nil
+}
+
+// MoveConversation moves a conversation, its messages, files and read
+// positions, to another project, under name (free there: the caller found
+// one), at the top of its list. Who can read it changes, so it is audited.
+func (s *Store) MoveConversation(ctx context.Context, id, toProject int64, name string, a AuditEntry) error {
+	var from int64
+	err := s.change(ctx, a, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `SELECT project_id FROM conversations WHERE id = ?`, id).Scan(&from); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE conversations SET project_id = ?, name = ?,
+			position = (SELECT COALESCE(MIN(position), 1) - 1 FROM conversations WHERE project_id = ?) WHERE id = ?`,
+			toProject, name, toProject, id)
+		if isUnique(err) {
+			return ErrExists
+		}
+		return err
+	})
+	if err == nil {
+		s.publish(live.ProjectKey(from), live.ConversationKey(from, id), live.ProjectKey(toProject), live.ConversationKey(toProject, id))
+	}
+	return err
 }
 
 // SetConversationTitle renames a conversation.

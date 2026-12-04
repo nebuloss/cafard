@@ -73,6 +73,18 @@ export class ChatApp {
     return this.view;
   }
 
+  /** The chat's path to a conversation: /c/<uid>, which a move does not break. */
+  pathTo(a: Address): string {
+    const uid = this.store.conversation(a)?.uid;
+    return uid ? pathOf({ kind: 'c', uid }) : pathOf({ kind: 'conversation', project: a.project, name: a.name });
+  }
+
+  /** The uid of the conversation open now, if one is. */
+  get currentUid(): string | undefined {
+    const a = this.currentAddress;
+    return a ? this.store.conversation(a)?.uid : undefined;
+  }
+
   /** The conversation open now, if one is. */
   get currentAddress(): Address | null {
     return this.view?.address ?? null;
@@ -148,12 +160,24 @@ export class ChatApp {
   private async route(): Promise<void> {
     if (!this.frame) return;
     this.layer.close();
-    const place = placeOf(location.pathname);
+    let place = placeOf(location.pathname);
+    if (place.kind === 'c') {
+      // Wherever it is now: a move changed its address, not its uid.
+      const found = this.store.byUid(place.uid);
+      place = found ? { kind: 'conversation', project: found.project, name: found.c.name } : { kind: 'list' };
+      if (!found) history.replaceState(null, '', pathOf(place));
+    } else if (place.kind === 'conversation') {
+      // A link by address: the same conversation, under its lasting path.
+      const uid = this.store.conversation(new Address(place.project, place.name))?.uid;
+      if (uid) history.replaceState(history.state, '', pathOf({ kind: 'c', uid }));
+    }
     let view: ConversationView | null = null;
     if (place.kind === 'conversation') {
+      const address = new Address(place.project, place.name);
       // Every conversation opened gets its tab, next to the one it was opened from.
-      this.tabs.open(new Address(place.project, place.name).toString(), this.view?.address?.toString());
-      view = new ConversationView(this, new Address(place.project, place.name));
+      const uid = this.store.conversation(address)?.uid;
+      if (uid) this.tabs.open(uid, this.currentUid);
+      view = new ConversationView(this, address);
     }
     else if (place.kind === 'new') view = new ConversationView(this, null, place.project);
     this.view = view;

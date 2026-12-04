@@ -180,6 +180,15 @@ export class ChatStore {
     return this.projects.find((p) => p.id === id);
   }
 
+  /** A conversation by its uid, and the project it is in now. */
+  byUid(uid: string): { project: string; c: Conversation } | undefined {
+    for (const [project, cs] of this.conversations) {
+      const c = cs.find((x) => x.uid === uid);
+      if (c) return { project, c };
+    }
+    return undefined;
+  }
+
   conversation(address: Address): Conversation | undefined {
     return this.conversations.get(address.project)?.find((c) => c.name === address.name);
   }

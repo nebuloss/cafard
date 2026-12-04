@@ -1,5 +1,6 @@
 /**
- * OpenTabs is the conversations a person has open, as a browser's tabs: in
+ * OpenTabs is the conversations a person has open, by uid, as a browser's
+ * tabs: in
  * the order they were first opened, at most MAX, the oldest dropped first.
  * Kept in this browser only (a per-viewer convenience: another browser has
  * its own), and read back defensively: storage can be missing or refuse.

@@ -25,6 +25,12 @@ export const chat: Record<string, string> = {
   'Show members': 'Afficher les membres',
   'Hide members': 'Masquer les membres',
   'Manage members': 'Gérer les membres',
+  'Move to': 'Déplacer vers',
+  'Move to {project}?': 'Déplacer vers {project} ?',
+  'Its messages and files go with it: the members of {to} can read it, and those of {from} no longer can.':
+    'Ses messages et ses fichiers la suivent : les membres de {to} pourront la lire, ceux de {from} ne le pourront plus.',
+  Move: 'Déplacer',
+  'Moved to {project}.': 'Déplacée vers {project}.',
   'Close tab': "Fermer l'onglet",
   'Close tab {title}': "Fermer l'onglet {title}",
   'Download all {n}': 'Tout télécharger ({n})',
