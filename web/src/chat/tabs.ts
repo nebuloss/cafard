@@ -24,11 +24,21 @@ export class OpenTabs {
     return this.list;
   }
 
-  /** Opens a tab for address, if it has none; the oldest goes past MAX. */
-  open(address: string): void {
+  /**
+   * Opens a tab for address, if it has none: right after the tab `from`
+   * (the one shown when it was opened), as a browser puts a tab opened from
+   * a page, else at the end. Past MAX the oldest-placed one that is neither
+   * goes.
+   */
+  open(address: string, from?: string): void {
     if (this.list.includes(address)) return;
-    this.list.push(address);
-    if (this.list.length > OpenTabs.MAX) this.list.shift();
+    const at = from ? this.list.indexOf(from) : -1;
+    if (at < 0) this.list.push(address);
+    else this.list.splice(at + 1, 0, address);
+    if (this.list.length > OpenTabs.MAX) {
+      const drop = this.list.findIndex((x) => x !== address && x !== from);
+      this.list.splice(drop, 1);
+    }
     this.save();
   }
 

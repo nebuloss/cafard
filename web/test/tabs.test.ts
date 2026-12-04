@@ -21,6 +21,21 @@ describe('OpenTabs', () => {
     expect(tabs.all.at(-1)).toBe(`be98/c${OpenTabs.MAX + 1}`);
   });
 
+  it('opens next to the tab it was opened from', () => {
+    const tabs = new OpenTabs(new Mem());
+    ['a/1', 'a/2', 'a/3'].forEach((t) => tabs.open(t));
+    tabs.open('a/4', 'a/1');
+    expect(tabs.all).toEqual(['a/1', 'a/4', 'a/2', 'a/3']);
+    tabs.open('a/5', 'a/gone');
+    expect(tabs.all.at(-1)).toBe('a/5');
+    const full = new OpenTabs(new Mem());
+    for (let i = 0; i < OpenTabs.MAX; i++) full.open(`b/${i}`);
+    full.open('b/new', 'b/0');
+    expect(full.all.length).toBe(OpenTabs.MAX);
+    expect(full.all.slice(0, 2)).toEqual(['b/0', 'b/new']);
+    expect(full.all).not.toContain('b/1');
+  });
+
   it('closes to the right, then the left, then nowhere', () => {
     const tabs = new OpenTabs(new Mem());
     ['a/1', 'a/2', 'a/3'].forEach((t) => tabs.open(t));

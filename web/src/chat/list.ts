@@ -189,13 +189,15 @@ export class ConversationList extends Component {
     // preview in its own colour rather than the others' grey.
     const row = selected ? 'bg-primary-container text-on-primary-container' : 'hover:bg-surface-container';
     const dim = selected ? 'opacity-80' : 'text-on-surface-variant';
-    const button = html`<button class="pointer-coarse:select-none [-webkit-touch-callout:none] flex w-full items-center gap-3 px-4 py-[9px] text-left ${row}" data-act="open" data-v="${c.address}" aria-current="${String(selected)}">${Avatar.project(project)}
+    // With a mouse the row keeps a column on its right for its ⋮, so the
+    // ⋮ never covers the time or the count.
+    const archived = this.app.store.projects.find((p) => p.name === project)?.archived;
+    const button = html`<button class="pointer-coarse:select-none [-webkit-touch-callout:none] flex w-full items-center gap-3 py-[9px] pl-4 text-left ${archived ? 'pr-4' : 'pr-4 pointer-fine:pr-9'} ${row}" data-act="open" data-v="${c.address}" aria-current="${String(selected)}">${Avatar.project(project)}
       <span class="min-w-0 flex-1"><span class="flex items-baseline gap-2"><span class="min-w-0 flex-1 truncate ${c.closed ? 'font-medium opacity-70' : unread ? 'font-bold' : 'font-medium'}">${c.title}</span><span class="shrink-0 text-xs tabular-nums ${dim}">${listTime(c.last_at)}</span></span>
       <span class="mt-0.5 flex items-center gap-1.5"><span class="min-w-0 flex-1 truncate text-[13px] ${unread ? 'font-medium text-on-surface' : dim}">${preview}</span>${tag}</span></span></button>`;
-    // The ⋯ a mouse finds on a row, as Discord's: the row's menu. A touch
-    // screen opens the same with a long press.
-    const archived = this.app.store.projects.find((p) => p.name === project)?.archived;
-    const more = archived ? '' : html`<button class="state-layer absolute top-1/2 right-2 hidden size-8 -translate-y-1/2 place-items-center rounded-full border border-outline-variant bg-surface text-on-surface-variant group-hover:grid pointer-coarse:!hidden [&_.ic]:size-[18px]" data-act="conv-menu" data-v="${c.address}" aria-label="${t('Conversation options')}" title="${t('Conversation options')}">${Icon.of('more')}</button>`;
+    // The ⋮ a mouse finds on a row: the row's menu. A touch screen opens the
+    // same with a long press.
+    const more = archived ? '' : html`<button class="state-layer absolute top-1/2 right-1 hidden h-10 w-7 -translate-y-1/2 place-items-center rounded-full text-on-surface-variant group-focus-within:grid group-hover:grid pointer-coarse:!hidden [&_.ic]:size-[18px]" data-act="conv-menu" data-v="${c.address}" aria-label="${t('Conversation options')}" title="${t('Conversation options')}">${Icon.of('more')}</button>`;
     return html`<div class="group relative">${button}${more}</div>`;
   }
 }

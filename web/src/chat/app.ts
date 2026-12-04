@@ -55,7 +55,6 @@ export class ChatApp {
     window.addEventListener('popstate', () => void this.route());
   }
 
-  /** The conversation open now, if one is. */
   /** This browser's storage, if it lets the page have it. */
   private static storage(): Storage | null {
     try {
@@ -65,6 +64,7 @@ export class ChatApp {
     }
   }
 
+  /** The conversation open now, if one is. */
   get currentAddress(): Address | null {
     return this.view?.address ?? null;
   }
@@ -139,8 +139,9 @@ export class ChatApp {
     const place = placeOf(location.pathname);
     let view: ConversationView | null = null;
     if (place.kind === 'conversation') {
+      // Every conversation opened gets its tab, next to the one it was opened from.
+      this.tabs.open(new Address(place.project, place.name).toString(), this.view?.address?.toString());
       view = new ConversationView(this, new Address(place.project, place.name));
-      this.tabs.open(new Address(place.project, place.name).toString());
     }
     else if (place.kind === 'new') view = new ConversationView(this, null, place.project);
     this.view = view;
