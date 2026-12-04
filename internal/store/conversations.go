@@ -365,3 +365,69 @@ func (s *Store) PostedIn(ctx context.Context, identityID, projectID int64) (map[
 	}
 	return out, rows.Err()
 }
+
+// ConversationStarter is the identity that wrote a conversation's first
+// message; ErrNotFound for a conversation with none.
+func (s *Store) ConversationStarter(ctx context.Context, id int64) (int64, error) {
+	var author int64
+	err := s.db.QueryRowContext(ctx, `SELECT author_id FROM messages WHERE conversation_id = ? ORDER BY id LIMIT 1`, id).Scan(&author)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return author, err
+}
+
+// DeleteConversation deletes a conversation with its messages, files and
+// read positions (the foreign keys cascade), and returns the stored bytes
+// no other message holds, for the blob store to remove.
+func (s *Store) DeleteConversation(ctx context.Context, id int64, a AuditEntry) (unused []string, err error) {
+	var projectID int64
+	err = s.change(ctx, a, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `SELECT project_id FROM conversations WHERE id = ?`, id).Scan(&projectID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		var live int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM files f JOIN messages m ON m.id = f.message_id
+			WHERE m.conversation_id = ? AND f.state = 'live'`, id).Scan(&live); err != nil {
+			return err
+		}
+		if live > 0 {
+			return ErrStillArriving
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT f.sha256 FROM files f JOIN messages m ON m.id = f.message_id
+			WHERE m.conversation_id = ? AND f.state = 'stored' AND f.sha256 IS NOT NULL`, id)
+		if err != nil {
+			return err
+		}
+		var sums []string
+		for rows.Next() {
+			var sum string
+			if err := rows.Scan(&sum); err != nil {
+				rows.Close()
+				return err
+			}
+			sums = append(sums, sum)
+		}
+		rows.Close()
+		if _, err := tx.ExecContext(ctx, `DELETE FROM conversations WHERE id = ?`, id); err != nil {
+			return err
+		}
+		for _, sum := range sums {
+			var n int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM files WHERE sha256 = ? AND state = 'stored'`, sum).Scan(&n); err != nil {
+				return err
+			}
+			if n == 0 {
+				unused = append(unused, sum)
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		s.publish(live.ProjectKey(projectID), live.ConversationKey(projectID, id))
+	}
+	return unused, err
+}

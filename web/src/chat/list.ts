@@ -1,4 +1,4 @@
-import { Component } from '@shared/component';
+import { Component, swallowNextClick } from '@shared/component';
 import { time } from '@shared/format';
 import { Html, html } from '@shared/html';
 import { i18n, n, t } from '@shared/i18n';
@@ -8,6 +8,7 @@ import { Avatar, LangMenu, ThemeSwitch } from '@shared/widgets';
 import type { ChatApp } from './app';
 import { pathOf } from './route';
 import { Address } from './store';
+import { ConversationSheet } from './convsheet';
 import { look } from './look';
 import type { Conversation } from './types';
 
@@ -30,6 +31,7 @@ function listTime(iso: string | undefined): string {
  */
 export class ConversationList extends Component {
   private query = '';
+  private pressTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly app: ChatApp) {
     super('aside', 'flex min-h-0 min-w-0 flex-col border-r border-outline-variant bg-surface-low max-[840px]:group-data-[pane=chat]/app:hidden');
@@ -38,11 +40,36 @@ export class ConversationList extends Component {
       profile: () => this.app.openProfile(),
       lang: (el) => LangMenu.choose(el),
       theme: (el) => ThemeSwitch.choose(el),
+      // Each project's + starts a conversation in it, named from the start.
+      'new-in': (el) => this.app.go(pathOf({ kind: 'new', project: el.dataset['v'] ?? '' })),
+      'conv-menu': (el) => this.openMenu(el.dataset['v'] ?? ''),
       open: (el) => {
         const a = Address.parse(el.dataset['v'] ?? '');
         if (a) this.app.go(pathOf({ kind: 'conversation', project: a.project, name: a.name }));
       },
     };
+    // A long press on a row opens its menu, as the ⋯ does with a mouse; a
+    // right click does on a desktop.
+    this.root.addEventListener('pointerdown', (e) => {
+      const row = (e.target as Element).closest<HTMLElement>('[data-act=open]');
+      if (!row || !e.isPrimary || e.pointerType === 'mouse') return;
+      const x = e.clientX, y = e.clientY;
+      const cancel = (m: PointerEvent) => {
+        if (m.type !== 'pointermove' || Math.hypot(m.clientX - x, m.clientY - y) > 10) this.cancelPress();
+      };
+      this.pressTimer = setTimeout(() => {
+        swallowNextClick();
+        navigator.vibrate?.(15);
+        this.openMenu(row.dataset['v'] ?? '');
+      }, 450);
+      for (const ev of ['pointerup', 'pointercancel', 'pointermove'] as const) row.addEventListener(ev, cancel, { once: ev !== 'pointermove' });
+    });
+    this.root.addEventListener('contextmenu', (e) => {
+      const row = (e.target as Element).closest<HTMLElement>('[data-act=open]');
+      if (!row) return;
+      e.preventDefault();
+      this.openMenu(row.dataset['v'] ?? '');
+    });
     this.root.addEventListener('input', (e) => {
       const el = e.target as HTMLInputElement;
       if (el.classList.contains('list-q')) {
@@ -77,11 +104,28 @@ export class ConversationList extends Component {
         .filter((c) => !this.query || c.title.toLowerCase().includes(this.query) || (c.last?.text ?? '').toLowerCase().includes(this.query))
         .sort((a, b) => Number(!!a.closed) - Number(!!b.closed) || (b.last_at ?? '').localeCompare(a.last_at ?? ''));
       if (!cs.length && this.query) continue;
-      groups.push(html`<div class="${look.sec}">${p.archived ? t('{project} · archived', { project: p.name }) : p.name}</div>`);
+      const add = p.archived ? '' : html`<button class="state-layer -my-1.5 grid size-7 place-items-center rounded-full text-on-surface-variant [&_.ic]:size-4" data-act="new-in" data-v="${p.name}" aria-label="${t('New conversation in {project}', { project: p.name })}" title="${t('New conversation in {project}', { project: p.name })}">${Icon.of('plus')}</button>`;
+      groups.push(html`<div class="${look.sec} flex items-center justify-between gap-2 pr-3"><span class="truncate">${p.archived ? t('{project} · archived', { project: p.name }) : p.name}</span>${add}</div>`);
       if (!cs.length) groups.push(html`<p class="pt-0.5 pr-4 pb-2.5 pl-[68px] text-[13px] text-on-surface-variant">${t('No conversation yet.')}</p>`);
       for (const c of cs) groups.push(this.row(p.name, c, c.address === current));
     }
     list.innerHTML = (groups.length ? Html.join(groups) : html`<p class="${look.empty}">${this.query ? t('No conversation matches.') : t('You are in no project yet. Ask an admin to add you to one.')}</p>`).value;
+  }
+
+  private cancelPress(): void {
+    clearTimeout(this.pressTimer);
+    this.pressTimer = undefined;
+  }
+
+  private openMenu(address: string): void {
+    this.cancelPress();
+    const a = Address.parse(address);
+    if (!a) return;
+    const p = this.app.store.projects.find((x) => x.name === a.project);
+    const c = this.app.store.conversation(a);
+    // An archived project is read-only: nothing to change there.
+    if (!p || p.archived || !c) return;
+    ConversationSheet.open(this.app, a.project, c);
   }
 
   private row(project: string, c: Conversation, selected: boolean): Html {
@@ -101,8 +145,13 @@ export class ConversationList extends Component {
     // preview in its own colour rather than the others' grey.
     const row = selected ? 'bg-primary-container text-on-primary-container' : 'hover:bg-surface-container';
     const dim = selected ? 'opacity-80' : 'text-on-surface-variant';
-    return html`<button class="flex w-full items-center gap-3 px-4 py-[9px] text-left ${row}" data-act="open" data-v="${c.address}" aria-current="${String(selected)}">${Avatar.project(project)}
+    const button = html`<button class="pointer-coarse:select-none [-webkit-touch-callout:none] flex w-full items-center gap-3 px-4 py-[9px] text-left ${row}" data-act="open" data-v="${c.address}" aria-current="${String(selected)}">${Avatar.project(project)}
       <span class="min-w-0 flex-1"><span class="flex items-baseline gap-2"><span class="min-w-0 flex-1 truncate ${c.closed ? 'font-medium opacity-70' : unread ? 'font-bold' : 'font-medium'}">${c.title}</span><span class="shrink-0 text-xs tabular-nums ${dim}">${listTime(c.last_at)}</span></span>
       <span class="mt-0.5 flex items-center gap-1.5"><span class="min-w-0 flex-1 truncate text-[13px] ${unread ? 'font-medium text-on-surface' : dim}">${preview}</span>${tag}</span></span></button>`;
+    // The ⋯ a mouse finds on a row, as Discord's: the row's menu. A touch
+    // screen opens the same with a long press.
+    const archived = this.app.store.projects.find((p) => p.name === project)?.archived;
+    const more = archived ? '' : html`<button class="state-layer absolute top-1/2 right-2 hidden size-8 -translate-y-1/2 place-items-center rounded-full border border-outline-variant bg-surface text-on-surface-variant group-hover:grid pointer-coarse:!hidden [&_.ic]:size-[18px]" data-act="conv-menu" data-v="${c.address}" aria-label="${t('Conversation options')}" title="${t('Conversation options')}">${Icon.of('more')}</button>`;
+    return html`<div class="group relative">${button}${more}</div>`;
   }
 }

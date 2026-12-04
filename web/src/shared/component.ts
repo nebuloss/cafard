@@ -29,6 +29,28 @@ export function mayAutofocus(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
 }
 
+/**
+ * Swallows the click a touch screen sends when a long press ends. The press
+ * has opened a sheet by then, so the click lands on its backdrop and would
+ * close it (measured in Chromium: the click comes with the lift, after the
+ * sheet is open), and a listener on the page never sees it: it has to be
+ * caught on the document. A browser that sends no such click leaves the
+ * trap to the next touch, which clears it.
+ */
+export function swallowNextClick(): void {
+  const stop = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation();
+    done();
+  };
+  const done = () => {
+    document.removeEventListener('click', stop, true);
+    document.removeEventListener('pointerdown', done, true);
+  };
+  document.addEventListener('click', stop, true);
+  document.addEventListener('pointerdown', done, true);
+}
+
 export abstract class Component {
   readonly root: HTMLElement;
   protected actions: Record<string, Action> = {};

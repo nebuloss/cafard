@@ -1,4 +1,4 @@
-import { Component } from '@shared/component';
+import { Component, mayAutofocus, swallowNextClick } from '@shared/component';
 import { Bytes } from '@shared/format';
 import { Html, html } from '@shared/html';
 import { i18n, n, t } from '@shared/i18n';
@@ -58,10 +58,10 @@ export class ConversationView extends Component {
   /** Each bubble's photos, by its first message's id, for the viewer. */
   private readonly photoSets = new Map<number, ReturnType<typeof Albums.photos>>();
   private press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null;
+  /** The title typed for a new conversation, kept across redraws. */
+  private newTitle = '';
   /** The message being edited in its bubble, if any. */
   private editing: number | null = null;
-  /** A long press just selected: the click that ends it opens nothing. */
-  private pressed = false;
 
   constructor(
     private readonly app: ChatApp,
@@ -108,6 +108,16 @@ export class ConversationView extends Component {
         this.render();
       },
     };
+    this.root.addEventListener('input', (e) => {
+      const el = e.target as HTMLInputElement;
+      if (el.classList.contains('new-title')) this.newTitle = el.value;
+    });
+    // Enter in the name goes on to the message, which is what creates it.
+    this.root.addEventListener('keydown', (e) => {
+      if (!(e.target as Element).classList.contains('new-title') || e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault();
+      this.find<HTMLTextAreaElement>('.composer textarea, textarea')?.focus();
+    });
     this.root.addEventListener('keydown', (e) => {
       const el = e.target as HTMLInputElement;
       if (el.classList.contains('head-title-input')) {
@@ -121,16 +131,12 @@ export class ConversationView extends Component {
     // A long press on a message opens what can be done with it (MessageSheet),
     // as on a phone's messages app; a right click does on a desktop.
     this.root.addEventListener('pointerdown', (e) => {
-      // A long press redraws the bubble under the finger, so the browser
-      // sends no click to end it: the flag that swallows that click ends
-      // with the next touch instead, or it would swallow that one.
-      this.pressed = false;
       const el = (e.target as Element).closest<HTMLElement>('[data-ids]');
       if (!el || !e.isPrimary || this.editing !== null || (e.target as Element).closest('.msg-tools')) return;
       this.cancelPress();
       this.press = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
         this.press = null;
-        this.pressed = true;
+        swallowNextClick();
         navigator.vibrate?.(15);
         this.openSheet(el);
       }, 450) };
@@ -159,13 +165,6 @@ export class ConversationView extends Component {
         this.cancelEdit();
       }
     });
-    // The click that ends a long press opens nothing under the finger.
-    this.root.addEventListener('click', (e) => {
-      if (!this.pressed) return;
-      this.pressed = false;
-      e.preventDefault();
-      e.stopPropagation();
-    }, true);
     this.root.addEventListener('focusout', (e) => {
       const el = e.target as HTMLInputElement;
       if (el.classList.contains('head-title-input') && this.renaming) void this.saveTitle(el.value);
@@ -215,7 +214,10 @@ export class ConversationView extends Component {
       this.app.list.drawRows();
     }
     this.render();
-    this.composer.focus();
+    // A new conversation starts at its name; the composer is a Tab away.
+    const name = this.address ? null : this.find<HTMLInputElement>('.new-title');
+    if (name && mayAutofocus()) name.focus();
+    else this.composer.focus();
   }
 
   /** Reads new messages after a notice, keeping the reader where they were unless at the end. */
@@ -249,7 +251,8 @@ export class ConversationView extends Component {
     const titleClass = 'block max-w-full truncate rounded-md text-left text-base font-bold';
     const subClass = 'truncate text-[12.5px] text-on-surface-variant';
     if (!this.address) {
-      head.innerHTML = html`${back}<div class="min-w-0 flex-1"><span class="${titleClass}">${t('New conversation')}</span></div>`.value;
+      // Named from the start, or after its first message if left empty.
+      head.innerHTML = html`${back}<div class="min-w-0 flex-1"><input class="new-title w-full rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-base font-bold outline-none placeholder:font-semibold placeholder:text-on-surface-variant hover:border-outline-variant focus:border-primary" value="${this.newTitle}" maxlength="120" placeholder="${t('Name the new conversation')}" aria-label="${t('Conversation title')}"><div class="${subClass} px-1.5">${this.project ?? ''}</div></div>`.value;
       return;
     }
     const c = this.thread?.conversation ?? this.app.store.conversation(this.address);
@@ -532,7 +535,7 @@ export class ConversationView extends Component {
       throw new Error('no project');
     }
     try {
-      const address = await this.app.store.sender.send(this.project, this.address?.name ?? null, text, files);
+      const address = await this.app.store.sender.send(this.project, this.address?.name ?? null, text, files, this.address ? undefined : this.newTitle);
       if (!this.address) {
         await this.app.store.loadConversations(this.project);
         this.app.go(pathOf({ kind: 'conversation', project: address.project, name: address.name }));

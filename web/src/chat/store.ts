@@ -101,12 +101,12 @@ export interface Sent {
 export class Sender {
   constructor(private readonly api: ApiClient) {}
 
-  async send(project: string, conversation: string | null, text: string, files: File[]): Promise<Address> {
+  async send(project: string, conversation: string | null, text: string, files: File[], title?: string): Promise<Address> {
     text = text.trim();
     let address: Address;
     let messageId = 0;
     if (!conversation) {
-      const title = text ? undefined : files.length === 1 ? files[0]?.name : `${files.length} files`;
+      title = title?.trim() || (text ? undefined : files.length === 1 ? files[0]?.name : `${files.length} files`);
       const r = await this.api.post<Sent>(`/projects/${encodeURIComponent(project)}/conversations`, { text, ...(title ? { title } : {}) });
       address = Address.parse(r.address) as Address;
       messageId = r.message?.id ?? 0;

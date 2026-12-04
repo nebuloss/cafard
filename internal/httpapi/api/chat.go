@@ -184,6 +184,14 @@ func (a *API) updateConversation(w http.ResponseWriter, r *http.Request, who acc
 	writeJSON(w, http.StatusOK, map[string]any{"conversation": conversation(project, c)})
 }
 
+func (a *API) deleteConversation(w http.ResponseWriter, r *http.Request, who access.Who) {
+	if err := a.chat.DeleteConversation(r.Context(), who, r.PathValue("project"), r.PathValue("conversation")); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // Members.
 
 type directoryJSON struct {

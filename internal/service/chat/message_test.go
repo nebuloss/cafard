@@ -62,3 +62,41 @@ func messages(t *testing.T, w *world, conv int64) []store.Message {
 	}
 	return ms
 }
+
+// A conversation is deleted by the person who started it or an admin, and
+// by no agent or device; its files go with it.
+func TestDeleteConversation(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.svc.SendText(ctx, w.devCode, "be98", "agent-notes", "notes from the agent"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.svc.SendText(ctx, w.guillaume, "be98", "wifi-drops", "the drop is at 30 s"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := w.svc.SendFile(ctx, w.devCode, "be98", "wifi-drops", "boot.log", "text/plain", "", strings.NewReader("U-Boot\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []access.Who{w.devCode, w.device} {
+		if err := w.svc.DeleteConversation(ctx, who, "be98", "wifi-drops"); !access.Is(err, access.NotAllowed) && !access.Is(err, access.SendOnly) {
+			t.Errorf("%s deletes: %v", who.Name, err)
+		}
+	}
+	if err := w.svc.DeleteConversation(ctx, w.guillaume, "be98", "agent-notes"); !access.Is(err, access.NotAllowed) {
+		t.Errorf("a person deletes what an agent started: %v", err)
+	}
+	if err := w.svc.DeleteConversation(ctx, w.guillaume, "be98", "wifi-drops"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.st.ConversationByName(ctx, f.Conversation.ProjectID, "wifi-drops"); err == nil {
+		t.Error("the conversation is still there")
+	}
+	if _, _, err := w.svc.File(ctx, w.guillaume, f.Message.Files[0].ID); err == nil {
+		t.Error("its file is still there")
+	}
+	admin := w.guillaume
+	admin.Admin = true
+	if err := w.svc.DeleteConversation(ctx, admin, "be98", "agent-notes"); err != nil {
+		t.Errorf("an admin deletes: %v", err)
+	}
+}

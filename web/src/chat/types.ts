@@ -28,6 +28,8 @@ export interface Conversation {
   unread?: number;
   /** How many of the unread @mention me: the badge; the rest is bold. */
   mentions?: number;
+  /** Who wrote the first message: with an admin, who may delete it. */
+  started_by?: string;
   last_at?: string;
   closed?: boolean;
   last?: { author: string; text?: string; files?: number };

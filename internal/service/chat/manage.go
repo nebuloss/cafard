@@ -192,6 +192,43 @@ func (s *Service) UpdateConversation(ctx context.Context, who access.Who, projec
 	return s.st.Conversation(ctx, c.ID)
 }
 
+// DeleteConversation deletes a conversation, its messages and its files.
+// The audit log keeps that it was there.
+func (s *Service) DeleteConversation(ctx context.Context, who access.Who, project, conversation string) error {
+	p, err := s.project(ctx, project)
+	if err != nil {
+		return err
+	}
+	if err := s.acc.CanPost(ctx, who, p); err != nil {
+		return err
+	}
+	c, err := s.st.ConversationByName(ctx, p.ID, conversation)
+	if err != nil {
+		return access.Refuse(access.NotFound, "No conversation %q in %s.", conversation, p.Name)
+	}
+	starter, err := s.st.ConversationStarter(ctx, c.ID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	if err := s.acc.CanDeleteConversation(ctx, who, starter); err != nil {
+		return err
+	}
+	unused, err := s.st.DeleteConversation(ctx, c.ID, store.AuditEntry{Actor: who.Name, Action: "deleted the conversation",
+		Target: p.Name + "/" + c.Name, Origin: who.Origin})
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return access.Refuse(access.NotFound, "No conversation %q in %s.", conversation, p.Name)
+	case errors.Is(err, store.ErrStillArriving):
+		return access.Refuse(access.BadValue, "A file is still arriving in that conversation. Delete it once the upload ends.")
+	case err != nil:
+		return err
+	}
+	for _, sum := range unused {
+		s.bl.Remove(sum)
+	}
+	return nil
+}
+
 // Members lists a project's members, for who is in it.
 func (s *Service) Members(ctx context.Context, who access.Who, project string) ([]store.Identity, error) {
 	p, err := s.readable(ctx, who, project)

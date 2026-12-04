@@ -24,6 +24,7 @@
 //	GET    /api/v1/projects/{project}/conversations     a project's conversations, with my unread counts
 //	POST   /api/v1/projects/{project}/conversations     {text, title?}: start one from its first message
 //	PATCH  /api/v1/projects/{project}/conversations/{conversation}  {title?, closed?}
+//	DELETE /api/v1/projects/{project}/conversations/{conversation}  its starter or an admin, people only
 //	GET    /api/v1/projects/{project}/conversations/{conversation}/messages
 //	GET    /api/v1/projects/{project}/members
 //	POST   /api/v1/projects/{project}/members           {name}: people add existing people and agents
@@ -105,6 +106,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/projects/{project}/conversations", a.auth(a.conversations))
 	mux.HandleFunc("POST /api/v1/projects/{project}/conversations", a.auth(a.startConversation))
 	mux.HandleFunc("PATCH /api/v1/projects/{project}/conversations/{conversation}", a.auth(a.updateConversation))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/conversations/{conversation}", a.auth(a.deleteConversation))
 	mux.HandleFunc("GET /api/v1/projects/{project}/conversations/{conversation}/messages", a.auth(a.messages))
 	mux.HandleFunc("GET /api/v1/projects/{project}/members", a.auth(a.members))
 	mux.HandleFunc("POST /api/v1/projects/{project}/members", a.auth(a.addMember))
@@ -287,6 +289,9 @@ type conversationJSON struct {
 	// Last is the latest message in short, for the list: who, the start of
 	// the text, how many files.
 	Last *lastJSON `json:"last,omitempty"`
+	// StartedBy is who wrote the first message, for the chat to offer
+	// Delete where access would allow it.
+	StartedBy string `json:"started_by,omitempty"`
 	// Live is a file in the conversation still arriving.
 	Live bool `json:"live,omitempty"`
 }
@@ -299,7 +304,7 @@ type lastJSON struct {
 
 func conversation(project string, c store.Conversation) conversationJSON {
 	j := conversationJSON{ID: c.ID, Address: project + "/" + c.Name, Name: c.Name, Title: c.Title, Messages: c.Messages,
-		Closed: c.ClosedAt != nil, Live: c.Live}
+		Closed: c.ClosedAt != nil, Live: c.Live, StartedBy: c.StartedBy}
 	if c.LastAt != nil {
 		t := c.LastAt.UTC()
 		j.LastAt = &t

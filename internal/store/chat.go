@@ -28,6 +28,9 @@ type Conversation struct {
 	LastText   string
 	LastFiles  int
 	Live       bool
+	// StartedBy is who wrote the first message: the one, besides an
+	// admin, who may delete the conversation (access.CanDeleteConversation).
+	StartedBy string
 }
 
 // Message is text, files, or both, from one member.
@@ -131,7 +134,8 @@ func (s *Store) Conversations(ctx context.Context, projectID int64) ([]Conversat
 		(SELECT i.name FROM messages lm JOIN identities i ON i.id = lm.author_id WHERE lm.conversation_id = c.id AND lm.deleted_at IS NULL ORDER BY lm.id DESC LIMIT 1),
 		(SELECT substr(lm.text, 1, 160) FROM messages lm WHERE lm.conversation_id = c.id AND lm.deleted_at IS NULL ORDER BY lm.id DESC LIMIT 1),
 		(SELECT COUNT(*) FROM files f WHERE f.message_id = (SELECT MAX(lm.id) FROM messages lm WHERE lm.conversation_id = c.id AND lm.deleted_at IS NULL)),
-		EXISTS (SELECT 1 FROM files f JOIN messages fm ON fm.id = f.message_id WHERE fm.conversation_id = c.id AND f.state = 'live')
+		EXISTS (SELECT 1 FROM files f JOIN messages fm ON fm.id = f.message_id WHERE fm.conversation_id = c.id AND f.state = 'live'),
+		(SELECT i.name FROM messages sm JOIN identities i ON i.id = sm.author_id WHERE sm.conversation_id = c.id ORDER BY sm.id LIMIT 1)
 		FROM conversations c LEFT JOIN messages m ON m.conversation_id = c.id
 		WHERE c.project_id = ? GROUP BY c.id ORDER BY COALESCE(MAX(m.created_at), c.created_at) DESC, c.id DESC`, projectID)
 	if err != nil {
@@ -143,15 +147,15 @@ func (s *Store) Conversations(ctx context.Context, projectID int64) ([]Conversat
 		var c Conversation
 		var created int64
 		var closed, last sql.NullInt64
-		var author, text sql.NullString
+		var author, text, starter sql.NullString
 		if err := rows.Scan(&c.ID, &c.ProjectID, &c.Name, &c.Title, &created, &closed, &c.Messages, &last,
-			&author, &text, &c.LastFiles, &c.Live); err != nil {
+			&author, &text, &c.LastFiles, &c.Live, &starter); err != nil {
 			return nil, err
 		}
 		c.CreatedAt = time.UnixMilli(created)
 		c.ClosedAt = fromMillis(closed)
 		c.LastAt = fromMillis(last)
-		c.LastAuthor, c.LastText = author.String, text.String
+		c.LastAuthor, c.LastText, c.StartedBy = author.String, text.String, starter.String
 		out = append(out, c)
 	}
 	return out, rows.Err()

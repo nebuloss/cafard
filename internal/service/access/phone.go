@@ -94,6 +94,25 @@ func (s *Service) CanChangeMessage(ctx context.Context, who Who, authorID int64)
 	return refuse(NotAllowed, "Only the member who sent a message can change or delete it.")
 }
 
+// CanDeleteConversation is whether who may delete a whole conversation: a
+// person who started it, or an admin. Unlike a message, a conversation is
+// a place more than words: the one who opened it may take it down, as a
+// chat app's channel owner can, and an admin may clear one away. Agents and
+// devices never delete one: what people read is not a model's to remove.
+// Membership of the project is CanPost's, asked first.
+func (s *Service) CanDeleteConversation(ctx context.Context, who Who, starterID int64) error {
+	if err := active(who.Identity); err != nil {
+		return err
+	}
+	if who.Kind != store.Person {
+		return refuse(NotAllowed, "Only people delete conversations. Close it instead, or ask a person.")
+	}
+	if who.ID == starterID || who.Admin {
+		return nil
+	}
+	return refuse(NotAllowed, "Only the person who started a conversation, or an admin, can delete it. Close it instead.")
+}
+
 func (s *Service) CanDeleteFile(ctx context.Context, who Who, authorID int64) error {
 	if err := active(who.Identity); err != nil {
 		return err
