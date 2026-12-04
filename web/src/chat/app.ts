@@ -1,3 +1,4 @@
+import { TabBar } from './tabbar';
 import { OpenTabs } from './tabs';
 import { ApiClient, Refused } from '@shared/api';
 import { html } from '@shared/html';
@@ -29,6 +30,9 @@ export class ChatApp {
   readonly list: ConversationList;
   /** The conversations open as tabs at the top of the list, kept in this browser. */
   readonly tabs = new OpenTabs(ChatApp.storage());
+  readonly tabBar = new TabBar(this);
+  /** The right of the frame: the tabs over the conversation shown. */
+  private right: HTMLElement | null = null;
   private view: ConversationView | null = null;
   private log: LogViewer | null = null;
   private readonly live: LiveStream;
@@ -97,7 +101,10 @@ export class ChatApp {
     await this.attempt(() => this.store.loadAll());
     this.frame = document.createElement('div');
     this.frame.className = 'group/app grid min-h-0 flex-1 grid-cols-1 min-[840px]:grid-cols-[340px_1fr]';
-    this.frame.append(this.list.root);
+    this.right = document.createElement('div');
+    this.right.className = 'flex min-h-0 min-w-0 flex-col max-[840px]:group-data-[pane=list]/app:hidden';
+    this.right.append(this.tabBar.root);
+    this.frame.append(this.list.root, this.right);
     this.list.render();
     const shell = document.createElement('div');
     shell.className = 'flex h-full flex-col';
@@ -146,15 +153,15 @@ export class ChatApp {
     else if (place.kind === 'new') view = new ConversationView(this, null, place.project);
     this.view = view;
     this.frame.dataset['pane'] = view ? 'chat' : 'list';
-    this.frame.querySelector('main')?.remove();
+    this.right?.querySelector('main')?.remove();
     if (view) {
-      this.frame.append(view.root);
+      this.right?.append(view.root);
       await view.load();
     } else {
       const empty = document.createElement('main');
       empty.className = look.pane;
       empty.innerHTML = html`<div class="${look.empty}"><h2>${t('Pick a conversation')}</h2></div>`.value;
-      this.frame.append(empty);
+      this.right?.append(empty);
     }
     this.list.drawRows();
   }

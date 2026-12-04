@@ -37,7 +37,6 @@ export class ConversationList extends Component {
   constructor(private readonly app: ChatApp) {
     super('aside', 'flex min-h-0 min-w-0 flex-col border-r border-outline-variant bg-surface-low max-[840px]:group-data-[pane=chat]/app:hidden');
     this.actions = {
-      'tab-close': (el) => this.closeTab(el.dataset['v'] ?? ''),
       profile: () => this.app.openProfile(),
       lang: (el) => LangMenu.choose(el),
       theme: (el) => ThemeSwitch.choose(el),
@@ -89,7 +88,6 @@ export class ConversationList extends Component {
         <span class="live-slot contents"></span>${LangMenu.view(true)}${ThemeSwitch.view('sm')}
         <button class="${ui.iconBtn}" data-act="profile" aria-label="${t('Your profile')}" title="${me?.display_name || me?.name || ''}">${me ? Avatar.of(me, 'sm') : ''}</button>
 </div>
-      <div class="tabs flex shrink-0 gap-1.5 overflow-x-auto px-4 pb-2.5 [scrollbar-width:none] empty:hidden [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="${t('Open conversations')}"></div>
       <label class="${look.search} mx-4 mb-2 h-[38px] shrink-0">${Icon.of('search')}<input class="list-q" type="search" placeholder="${t('Search conversations')}" value="${this.query}" autocomplete="off"></label>
       <nav class="list flex-1 overflow-y-auto pb-4" aria-label="${t('Conversations')}"></nav>`;
   }
@@ -98,50 +96,12 @@ export class ConversationList extends Component {
     this.drawRows();
   }
 
-  /**
-   * The open conversations as tabs, as a browser's: the one shown is
-   * filled; × closes one, and closing the one shown goes to its neighbour.
-   */
-  private drawTabs(current: string | undefined): void {
-    const box = this.find('.tabs');
-    if (!box) return;
-    const store = this.app.store;
-    // A tab whose conversation went (deleted, or its project left) goes too,
-    // once its project's list is known.
-    this.app.tabs.keep((addr) => {
-      const a = Address.parse(addr);
-      if (!a || !store.projects.some((p) => p.name === a.project)) return !store.projects.length;
-      return !store.conversations.has(a.project) || !!store.conversation(a);
-    });
-    box.innerHTML = Html.join(this.app.tabs.all.map((addr) => {
-      const a = Address.parse(addr);
-      const c = a ? store.conversation(a) : undefined;
-      const on = addr === current;
-      const title = c?.title ?? a?.name ?? addr;
-      return html`<div class="group/tab inline-flex h-8 max-w-[170px] shrink-0 items-center rounded-full ${on ? 'bg-secondary-container text-on-secondary-container' : 'bg-surface-container text-on-surface-variant'}" role="tab" aria-selected="${String(on)}">
-        <button class="min-w-0 truncate py-1 pr-1 pl-3 text-left text-[13px] ${on ? 'font-semibold' : 'font-medium'} ${c?.unread ? 'text-on-surface' : ''}" data-act="open" data-v="${addr}" title="${a ? `${title} · ${a.project}` : title}">${title}</button>
-        <button class="state-layer mr-1 grid size-6 shrink-0 place-items-center rounded-full [&_.ic]:size-3.5" data-act="tab-close" data-v="${addr}" aria-label="${t('Close tab {title}', { title })}" title="${t('Close tab')}">${Icon.of('close')}</button></div>`;
-    })).value;
-    // One row, scrolled sideways: the one shown stays in sight.
-    box.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }
-
-  private closeTab(addr: string): void {
-    const next = this.app.tabs.close(addr);
-    if (addr === this.app.currentAddress?.toString()) {
-      const a = next ? Address.parse(next) : null;
-      this.app.go(a ? pathOf({ kind: 'conversation', project: a.project, name: a.name }) : pathOf({ kind: 'list' }));
-    } else {
-      this.drawRows();
-    }
-  }
-
   /** Draws the rows only, so the search keeps its focus. */
   drawRows(): void {
     const list = this.find('.list');
     if (!list) return;
     const current = this.app.currentAddress?.toString();
-    this.drawTabs(current);
+    this.app.tabBar.render();
     const groups: Html[] = [];
     for (const p of this.app.store.projects) {
       const cs = (this.app.store.conversations.get(p.name) ?? [])
