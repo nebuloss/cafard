@@ -54,6 +54,16 @@ export class OpenTabs {
     return this.list[i] ?? this.list[i - 1] ?? null;
   }
 
+  /** Moves a tab to just before or after another, as dragging one does. */
+  move(address: string, target: string, after: boolean): void {
+    const from = this.list.indexOf(address);
+    if (from < 0 || address === target || !this.list.includes(target)) return;
+    this.list.splice(from, 1);
+    const at = this.list.indexOf(target) + (after ? 1 : 0);
+    this.list.splice(at, 0, address);
+    this.save();
+  }
+
   /** Drops the tabs of conversations that are no longer there. */
   keep(exists: (address: string) => boolean): void {
     const before = this.list.length;

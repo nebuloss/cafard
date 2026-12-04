@@ -35,7 +35,7 @@ export class ConversationList extends Component {
   private pressTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly app: ChatApp) {
-    super('aside', 'flex min-h-0 min-w-0 flex-col border-r border-outline-variant bg-surface-low max-[840px]:group-data-[pane=chat]/app:hidden');
+    super('aside', 'flex min-h-0 min-w-0 flex-col border-r border-outline-variant bg-surface-container max-[840px]:group-data-[pane=chat]/app:hidden');
     this.actions = {
       profile: () => this.app.openProfile(),
       lang: (el) => LangMenu.choose(el),
@@ -147,7 +147,7 @@ export class ConversationList extends Component {
       : c.closed ? html`<span class="${ui.pill.muted} shrink-0">${t('closed')}</span>` : Html.empty;
     // The open conversation is in the primary container, its time and
     // preview in its own colour rather than the others' grey.
-    const row = selected ? 'bg-primary-container text-on-primary-container' : 'hover:bg-surface-container';
+    const row = selected ? 'bg-primary-container text-on-primary-container' : 'hover:bg-surface-high';
     const dim = selected ? 'opacity-80' : 'text-on-surface-variant';
     // With a mouse the row keeps a column on its right for its ⋮, so the
     // ⋮ never covers the time or the count.

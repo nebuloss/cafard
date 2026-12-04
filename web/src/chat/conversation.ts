@@ -388,7 +388,7 @@ export class ConversationView extends Component {
     // the author's side.
     const bubble = mine
       ? `border-transparent bg-primary-container text-on-primary-container ${first ? 'rounded-br-md' : ''}`
-      : `border-outline-variant bg-surface-lowest ${first ? 'rounded-bl-md' : ''}`;
+      : `border-outline-variant bg-surface-low ${first ? 'rounded-bl-md' : ''}`;
     const edited = item.messages.length === 1 && m.edited ? html`<span>${t('edited')}</span> · ` : '';
     const timeOnly = html`<span class="self-end text-[11px] ${mine ? 'opacity-70' : 'text-on-surface-variant'}">${edited}${hhmm(last.at)}</span>`;
     let body: Html;

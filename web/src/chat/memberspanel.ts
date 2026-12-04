@@ -22,7 +22,7 @@ export class MembersPanel extends Component {
     private readonly app: ChatApp,
     private readonly project: string,
   ) {
-    super('aside', 'members-panel hidden w-[248px] shrink-0 flex-col overflow-y-auto border-l border-outline-variant/60 bg-surface-low pb-4');
+    super('aside', 'members-panel hidden w-[248px] shrink-0 flex-col overflow-y-auto border-l border-outline-variant bg-surface-container pb-4');
     this.root.setAttribute('aria-label', t('Members'));
     this.actions = {
       'members-edit': () => DetailsSheet.pickMembers(this.app, this.project, this.members(), () => {

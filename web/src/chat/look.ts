@@ -8,7 +8,7 @@
  */
 export const look = {
   /** A pane of the frame: the list or the conversation. */
-  pane: 'relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface',
+  pane: 'relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface-lowest',
 
   /** A round button holding one icon, filled: the main action of its bar. */
   /** An icon button on the dark image viewer. */

@@ -58,6 +58,19 @@ describe('OpenTabs', () => {
     expect(new OpenTabs(null).all).toEqual([]);
   });
 
+  it('moves a tab before or after another', () => {
+    const tabs = new OpenTabs(new Mem());
+    ['a/1', 'a/2', 'a/3', 'a/4'].forEach((t) => tabs.open(t));
+    tabs.move('a/1', 'a/3', true);
+    expect(tabs.all).toEqual(['a/2', 'a/3', 'a/1', 'a/4']);
+    tabs.move('a/4', 'a/2', false);
+    expect(tabs.all).toEqual(['a/4', 'a/2', 'a/3', 'a/1']);
+    tabs.move('a/4', 'a/4', true);
+    tabs.move('a/9', 'a/2', true);
+    tabs.move('a/2', 'a/9', true);
+    expect(tabs.all).toEqual(['a/4', 'a/2', 'a/3', 'a/1']);
+  });
+
   it('drops what is gone', () => {
     const tabs = new OpenTabs(new Mem());
     ['a/1', 'a/2'].forEach((t) => tabs.open(t));
